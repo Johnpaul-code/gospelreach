@@ -52,4 +52,19 @@ jobs:
           extensions: mbstring, pdo_mysql
           tools: composer:v2
       - run: composer install --no-interaction --prefer-dist
-      - run: php artisan test
+      - name: Run Laravel tests
+        shell: bash
+        run: |
+          set +e
+          php artisan test --no-ansi > "$RUNNER_TEMP/laravel-tests.log" 2>&1
+          status=$?
+          cat "$RUNNER_TEMP/laravel-tests.log"
+          if [ "$status" -ne 0 ]; then
+            # Surface test output as an annotation when Actions logs are inaccessible.
+            output=$(head -c 12000 "$RUNNER_TEMP/laravel-tests.log")
+            output="${output//'%'/'%25'}"
+            output="${output//$'\n'/'%0A'}"
+            output="${output//$'\r'/'%0D'}"
+            echo "::error title=Laravel tests failed::$output"
+          fi
+          exit "$status"
