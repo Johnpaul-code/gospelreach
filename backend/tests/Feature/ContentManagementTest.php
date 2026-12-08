@@ -76,6 +76,8 @@ class ContentManagementTest extends TestCase
         $current = $this->withToken($token)->getJson($base.'/'.$id)->assertOk()->assertJsonPath('title', 'Current')->assertJsonPath('caption', 'Saved')->assertJsonPath('version', 2)->assertJsonCount(1, 'media')->assertJsonCount(1, 'tags')->json();
         $this->assertSame('current', $current['tags'][0]['name']); $this->assertEquals($asset, $current['media'][0]['id']);
         Storage::disk('local')->assertExists(\App\Models\MediaAsset::findOrFail($asset)->path);
+        $this->assertCount(1, Storage::disk('local')->allFiles('content-media'));
+        $this->assertDatabaseCount('media_assets', 1);
         $this->withToken($token)->postJson($base.'/'.$id, $this->data())->assertUnprocessable();
         $this->withToken($this->token($member))->postJson($base.'/'.$id, $this->data(['version' => 1]))->assertForbidden();
         $this->withToken($this->token($outsider))->postJson($base.'/'.$id, $this->data(['version' => 1]))->assertNotFound();

@@ -107,7 +107,7 @@ try {
     $post->tags()->sync([$oldTag->id]);
     $newPath = 'content-media/'.bin2hex(random_bytes(20)).'.png'; Storage::disk('local')->put($newPath, file_get_contents($png).'new-content');
     $ready = $dir.'/edit-ready'; $release = $dir.'/edit-release';
-    $writer = spawn(['kind' => 'held-edit', 'id' => $post->id, 'newPath' => $newPath, 'size' => filesize($png), 'ready' => $ready, 'release' => $release]);
+    $writer = spawn(['kind' => 'held-edit', 'id' => $post->id, 'newPath' => $newPath, 'size' => filesize($png) + strlen('new-content'), 'ready' => $ready, 'release' => $release]);
     $deadline = microtime(true) + 20;
     while (! file_exists($ready)) { check($writer->isRunning() && microtime(true) < $deadline, 'Writer did not reach barrier: '.$writer->getErrorOutput()); usleep(50000); }
     $dup = spawn(['kind' => 'duplicate', 'url' => '/api/churches/'.$church->id.'/content/'.$post->id.'/duplicate', 'token' => $token, 'data' => []]);
@@ -172,6 +172,7 @@ try {
     $workers = [spawn(editSpec($post, [], true)), spawn(editSpec($post, [], true))]; waitForLocks(2, $workers); DB::commit();
     check(results($workers) === [200, 409], 'Concurrent additions must not exceed ten images.');
     check($post->fresh()->media()->count() === 10 && $post->fresh()->format === 'Image', 'Incorrect final attachment state after additions.');
+    check(results([spawn(editSpec($post->fresh(), [], true))]) === [422], 'A current-version edit must still enforce the ten-image limit.');
 
     $video = base_path('tests/Fixtures/one-frame.mp4');
     $post = postWithMedia(0);
@@ -181,6 +182,9 @@ try {
     check(results($workers) === [200, 409], 'Concurrent image and video must not create mixed media.');
     $asset = $post->fresh()->media()->firstOrFail();
     check($post->fresh()->media()->count() === 1 && $post->fresh()->format === (str_starts_with($asset->mime, 'image/') ? 'Image' : 'Video'), 'Incorrect format after mixed-media race.');
+    $opposite = editSpec($post->fresh(), [], ! str_starts_with($asset->mime, 'image/'));
+    if (str_starts_with($asset->mime, 'image/')) $opposite['video'] = $video;
+    check(results([spawn($opposite)]) === [422], 'A current-version edit must still reject mixed media.');
 
     $post = postWithMedia(0);
     DB::beginTransaction(); ContentPost::whereKey($post->id)->lockForUpdate()->firstOrFail();
@@ -188,6 +192,8 @@ try {
     $workers = [spawn($videoSpec), spawn($videoSpec)]; waitForLocks(2, $workers); DB::commit();
     check(results($workers) === [200, 409], 'Concurrent video additions must not create multiple videos.');
     check($post->fresh()->media()->count() === 1 && $post->fresh()->format === 'Video', 'Incorrect final video state.');
+    $extraVideo = editSpec($post->fresh(), []); $extraVideo['video'] = $video;
+    check(results([spawn($extraVideo)]) === [422], 'A current-version edit must still reject a second video.');
 
     $post = postWithMedia(1); $old = $post->media()->firstOrFail();
     DB::beginTransaction(); ContentPost::whereKey($post->id)->lockForUpdate()->firstOrFail();
@@ -195,6 +201,7 @@ try {
     check(results($workers) === [200, 409], 'Concurrent replacement must reject the stale version.');
     check($post->fresh()->media()->count() === 1 && $post->fresh()->format === 'Image', 'Incorrect final attachment state after replacements.');
     check(Storage::disk('local')->exists($post->fresh()->media()->firstOrFail()->path), 'Replacement attachment is missing.');
+    check(results([spawn(editSpec($post->fresh(), ['remove_media' => [$old->id]], true))]) === [422], 'A current-version edit must still reject a stale removal ID.');
 
     $post = postWithMedia(1); $asset = $post->media()->firstOrFail(); $post->delete();
     DB::table('content_posts')->where('id', $post->id)->update(['deleted_at' => now()->subDays(31)]);
