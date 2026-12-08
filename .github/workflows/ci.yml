@@ -139,14 +139,3 @@ jobs:
             frontend/test-results/**/auth-*.png
           if-no-files-found: warn
           retention-days: 30
-
-      - name: Transfer review screenshot
-        if: always()
-        shell: bash
-        run: |
-          file=$(find ../frontend/test-results -name auth-register-review.jpg -print -quit)
-          if [ -n "$file" ]; then
-            base64 -w 0 "$file" | fold -w 3900 | while IFS= read -r chunk || [ -n "$chunk" ]; do
-              echo "::notice title=Registration screenshot chunk::$chunk"
-            done
-          fi

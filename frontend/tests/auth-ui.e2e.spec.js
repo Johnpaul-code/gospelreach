@@ -11,7 +11,6 @@ for (const [name, viewport] of Object.entries({ desktop: { width: 1440, height: 
     await expect(page.getByRole('heading', { name: 'Create your workspace' })).toBeVisible()
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     if (name !== 'tablet') await page.screenshot({ path: testInfo.outputPath(`auth-register-${name}.png`), fullPage: true })
-    if (name === 'mobile') await page.screenshot({ path: testInfo.outputPath('auth-register-review.jpg'), fullPage: true, type: 'jpeg', quality: 20 })
     const country = page.getByRole('combobox', { name: 'Country' })
     await expect(country).toHaveAttribute('placeholder', 'Select your country')
     await expect(page.locator('[name="country"]')).toHaveCount(1)
