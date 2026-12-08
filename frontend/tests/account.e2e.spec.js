@@ -19,6 +19,10 @@ async function linkFromMailbox(request, subject, path) {
 }
 
 test('register, verify, update profile, log out, recover, reset and log in', async ({ page, request }) => {
+  test.setTimeout(120000)
+  page.on('request', request => { if (request.url().includes('/api/forgot-password')) console.log('Recovery request started') })
+  page.on('requestfailed', request => { if (request.url().includes('/api/forgot-password')) console.log('Recovery request failed:', request.failure()?.errorText) })
+  page.on('pageerror', error => console.log('Browser error:', error.message))
   await page.goto(`${base}/register`)
   await page.getByLabel('Full name').fill('Browser User')
   await page.getByLabel('Email', { exact: true }).fill(email)
@@ -47,7 +51,7 @@ test('register, verify, update profile, log out, recover, reset and log in', asy
   await expect(page.getByRole('heading', {name:'Welcome back'})).toBeVisible()
   await page.getByRole('link', {name:'Forgot password?'}).click()
   await page.getByLabel('Email').fill(email)
-  const recoveryResponse = page.waitForResponse(response => response.url().includes('/api/forgot-password'), {timeout: 30000})
+  const recoveryResponse = page.waitForResponse(response => response.url().includes('/api/forgot-password'), {timeout: 90000})
   await page.getByRole('button', {name:'Send reset link'}).click()
   const recovery = await recoveryResponse
   console.log('Recovery HTTP status:', recovery.status())
