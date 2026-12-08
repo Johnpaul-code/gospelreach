@@ -1,0 +1,20 @@
+# Architecture and development roadmap
+
+GospelReach is a monorepo with an independently deployable React/Vite frontend and modular Laravel API. MySQL is the intended production database. Church membership is represented by a `church_user` pivot with a role; all future church-owned records and endpoints must enforce membership and role authorization server-side. The current `/api/me` only returns churches belonging to the authenticated user. A Sanctum bearer token, expiring after one day, is stored in session storage for the current browser tab; this has XSS exposure and must be reviewed as part of production security hardening. Logout revokes the current token when the backend is reachable. No client-side check substitutes for backend authorization.
+
+## PRD development phases
+
+1. **Foundation:** repository, frontend/backend setup, MySQL and environments, authentication, multi-tenancy, migrations and API communication. In progress: registration, verification, recovery, profile management, current workspace authorization, migrations and API communication are implemented. See the security review for production blockers and scope limitations.
+2. **UI and dashboard:** public website, login and registration UX, onboarding, dashboard, sidebar and responsive design system. Some initial UI exists but is incomplete.
+3. **Content management:** library, creation and editing, media uploads, drafts and categories.
+4. **Community discovery:** directory, search, filters, details, saved communities and submissions.
+5. **Distribution engine:** campaigns, recommendations, caption assistant, queue, assisted manual sharing, duplicate prevention and assignment.
+6. **Integrations and analytics:** Meta, AI, analytics, reports and notifications.
+7. **Admin and SaaS:** platform administration, churches, moderation, subscriptions, usage limits and audit logs.
+8. **Production deployment:** verify GitHub source, connect Vercel, configure Vite/SPA routing and environment, deploy and verify, and prepare the separate Laravel backend.
+
+Each phase needs implementation and testing before the next is considered complete. Facebook Group sharing must be assisted, never automated using unofficial APIs or browser automation. Prepared, opened, user-confirmed and externally verified statuses must remain distinct. Analytics must not fabricate engagement or reach. No Meta, AI, payment or mail credentials have been configured.
+
+The current marketing page describes future functionality as planned; it does not demonstrate working content, publishing or analytics. Terms text, privacy policy, consent records, email delivery and account recovery must be addressed before public registration.
+
+Authentication design and the unimplemented Sanctum cookie migration are described in [authentication architecture](authentication-architecture.md).

@@ -1,0 +1,7 @@
+@import "@fontsource/inter/400.css";
+@import "@fontsource/inter/500.css";
+@import "@fontsource/inter/600.css";
+@import "@fontsource/inter/700.css";
+@import "tailwindcss";
+
+body { font-family: 'Inter', sans-serif; background: #f8fafc; color: #1e293b; }

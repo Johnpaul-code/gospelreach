@@ -1,0 +1,125 @@
+name: Tests
+on:
+  push:
+  pull_request:
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      mailpit:
+        image: axllent/mailpit:v1.21
+        ports:
+          - 1025:1025
+          - 8025:8025
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: gospelreach_test
+          MYSQL_ROOT_PASSWORD: testpassword
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -ptestpassword"
+          --health-interval=10s --health-timeout=5s --health-retries=10
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      APP_ENV: testing
+      APP_URL: http://127.0.0.1:8000
+      FRONTEND_URL: http://127.0.0.1:5173
+      APP_KEY: 'base64:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY='
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: gospelreach_test
+      DB_USERNAME: root
+      DB_PASSWORD: testpassword
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mbstring, pdo_mysql
+          tools: composer:v2
+      - run: cp .env.example .env
+      - run: composer validate --no-check-publish
+      - run: composer install --no-interaction --prefer-dist
+      - name: Verify MySQL migration rollback and reapply
+        run: |
+          php artisan migrate:fresh --force
+          php artisan migrate:rollback --force
+          php artisan migrate --force
+      - name: Run Laravel tests
+        shell: bash
+        run: |
+          set +e
+          php artisan test --no-ansi > "$RUNNER_TEMP/laravel-tests.log" 2>&1
+          status=$?
+          cat "$RUNNER_TEMP/laravel-tests.log"
+          if [ "$status" -ne 0 ]; then
+            # Surface test output as an annotation when Actions logs are inaccessible.
+            output=$(head -c 12000 "$RUNNER_TEMP/laravel-tests.log")
+            output="${output//'%'/'%25'}"
+            output="${output//$'\n'/'%0A'}"
+            output="${output//$'\r'/'%0D'}"
+            echo "::error title=Laravel tests failed::$output"
+          fi
+          exit "$status"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install Chromium for browser tests
+        run: npx --prefix ../frontend playwright install --with-deps chromium
+      - name: Test frontend proxy and browser flows against Laravel and MySQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci --prefix ../frontend
+          php artisan migrate:fresh --force
+          MAIL_MAILER=smtp MAIL_HOST=127.0.0.1 MAIL_PORT=1025 MAIL_SCHEME=smtp QUEUE_CONNECTION=database php artisan queue:work --sleep=1 --tries=3 --timeout=30 > "$RUNNER_TEMP/queue.log" 2>&1 &
+          queue_pid=$!
+          MAIL_MAILER=smtp MAIL_HOST=127.0.0.1 MAIL_PORT=1025 MAIL_SCHEME=smtp QUEUE_CONNECTION=database php artisan serve --host=127.0.0.1 --port=8000 > "$RUNNER_TEMP/api.log" 2>&1 &
+          api_pid=$!
+          npm --prefix ../frontend run dev -- --host 127.0.0.1 > "$RUNNER_TEMP/vite.log" 2>&1 &
+          vite_pid=$!
+          trap 'kill "$api_pid" "$vite_pid" "$queue_pid" 2>/dev/null || true' EXIT
+          for i in {1..30}; do
+            if curl -fsS http://127.0.0.1:5173/ >/dev/null && curl -fsS http://127.0.0.1:8000/up >/dev/null; then break; fi
+            sleep 1
+          done
+          set +e
+          node ../frontend/tests/api-smoke.mjs > "$RUNNER_TEMP/browser-tests.log" 2>&1
+          status=$?
+          if [ "$status" -eq 0 ]; then
+            cd ../frontend
+            npx playwright test tests/account.e2e.spec.js --workers=1 >> "$RUNNER_TEMP/browser-tests.log" 2>&1
+            status=$?
+          fi
+          cat "$RUNNER_TEMP/browser-tests.log"
+          if [ "$status" -ne 0 ]; then
+            output=$(head -c 12000 "$RUNNER_TEMP/browser-tests.log")
+            output="${output//'%'/'%25'}"
+            output="${output//$'\n'/'%0A'}"
+            output="${output//$'\r'/'%0D'}"
+            echo "::error title=Browser tests failed::$output"
+          fi
+          exit "$status"
