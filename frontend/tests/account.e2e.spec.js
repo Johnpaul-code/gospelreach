@@ -105,6 +105,7 @@ test('register, verify, update profile, log out, recover, reset and log in', asy
 
 
 test('mobile registration persists selected country and sends verification email', async ({ page, request }, testInfo) => {
+  test.setTimeout(120000)
   const mobileEmail = `mobile-${randomUUID()}@example.test`
   const mobilePassword = `Dummy-${randomUUID()}!`
   await page.setViewportSize({ width: 390, height: 844 })
@@ -129,7 +130,9 @@ test('mobile registration persists selected country and sends verification email
     return !!data.messages?.find(item => item.Subject.includes('Verify Email Address') && item.To?.some(to => to.Address === mobileEmail))
   }, { timeout: 15000 }).toBe(true)
   const mobileVerify = await linkFromMailbox(request, 'Verify Email Address', '/api/email/verify/', mobileEmail)
-  await page.goto(mobileVerify)
+  // The API deliberately rate-limits verification by IP; allow the prior flow's window to expire.
+  await expect.poll(async () => (await request.get(mobileVerify, { maxRedirects: 0 })).status(), { timeout: 75000, intervals: [5000] }).toBe(302)
+  await page.goto(`${base}/email-verified`)
   await page.getByRole('link', { name: 'Go to workspace' }).click()
   await expect(page.getByRole('heading', { name: 'Welcome to GospelReach, Mobile Browser User.' })).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('stage3-onboarding-mobile.png'), fullPage: true })
