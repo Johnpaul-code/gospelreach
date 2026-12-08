@@ -27,10 +27,11 @@ async function verifyContentNavigation(page, mobile) {
   const errors = []
   const failedRequests = []
   const badResponses = []
+  const successfulReads = []
   const onError = error => errors.push(error.message)
   const onConsole = message => { if (message.type() === 'error') errors.push(message.text()) }
-  const onFailure = request => { if (new URL(request.url()).pathname.startsWith('/api/')) failedRequests.push(`${request.method()} ${new URL(request.url()).pathname}`) }
-  const onResponse = response => { if (new URL(response.url()).pathname.startsWith('/api/') && response.status() >= 400) badResponses.push(`${response.status()} ${new URL(response.url()).pathname}`) }
+  const onFailure = request => { if (new URL(request.url()).pathname.startsWith('/api/') && request.failure()?.errorText !== 'net::ERR_ABORTED') failedRequests.push(`${request.method()} ${new URL(request.url()).pathname}`) }
+  const onResponse = response => { const path = new URL(response.url()).pathname; if (path.startsWith('/api/') && response.status() >= 400) badResponses.push(`${response.status()} ${path}`); if (/\/content$/.test(path) && response.status() === 200) successfulReads.push(path) }
   page.on('pageerror', onError); page.on('console', onConsole); page.on('requestfailed', onFailure); page.on('response', onResponse)
   const open = async () => { if (mobile) await page.getByRole('button', { name: 'Open navigation' }).click() }
   const content = () => page.getByRole('navigation', { name: 'Workspace navigation' }).getByRole('link', { name: 'Content', exact: true })
@@ -61,6 +62,7 @@ async function verifyContentNavigation(page, mobile) {
   expect(errors, 'JavaScript page errors while navigating').toEqual([])
   expect(failedRequests, 'failed API requests while navigating').toEqual([])
   expect(badResponses, 'API error responses while navigating').toEqual([])
+  expect(successfulReads.length, 'successful content list reads').toBeGreaterThanOrEqual(3)
 }
 
 test('register, verify, update profile, log out, recover, reset and log in', async ({ page, request }, testInfo) => {
