@@ -53,6 +53,11 @@ jobs:
           tools: composer:v2
       - run: cp .env.example .env
       - run: composer install --no-interaction --prefer-dist
+      - name: Verify MySQL migration rollback and reapply
+        run: |
+          php artisan migrate:fresh --force
+          php artisan migrate:rollback --force
+          php artisan migrate --force
       - name: Run Laravel tests
         shell: bash
         run: |
@@ -69,3 +74,24 @@ jobs:
             echo "::error title=Laravel tests failed::$output"
           fi
           exit "$status"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Test frontend proxy against Laravel and MySQL
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci --prefix ../frontend
+          php artisan migrate:fresh --force
+          php artisan serve --host=127.0.0.1 --port=8000 > "$RUNNER_TEMP/api.log" 2>&1 &
+          api_pid=$!
+          npm --prefix ../frontend run dev -- --host 127.0.0.1 > "$RUNNER_TEMP/vite.log" 2>&1 &
+          vite_pid=$!
+          trap 'kill "$api_pid" "$vite_pid" 2>/dev/null || true' EXIT
+          for i in {1..30}; do
+            if curl -fsS http://127.0.0.1:5173/ >/dev/null && curl -fsS http://127.0.0.1:8000/up >/dev/null; then break; fi
+            sleep 1
+          done
+          node ../frontend/tests/api-smoke.mjs

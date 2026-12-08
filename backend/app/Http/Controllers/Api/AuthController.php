@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Church;
 use App\Models\User;
+use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -15,28 +16,34 @@ class AuthController extends Controller
 {
     public function register(Request $request)
     {
+        $request->merge(['email' => mb_strtolower(trim((string) $request->input('email')))]);
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
-            'password' => ['required', 'confirmed', Password::min(8)],
+            'password' => ['required', 'confirmed', 'max:72', Password::min(8)],
             'church_name' => ['required', 'string', 'max:255'],
             'country' => ['required', 'string', 'max:255'],
             'terms' => ['accepted'],
         ]);
 
-        return DB::transaction(function () use ($data) {
+        $user = DB::transaction(function () use ($data) {
             $user = User::create(['name' => $data['name'], 'email' => $data['email'], 'password' => $data['password']]);
             $church = Church::create(['name' => $data['church_name'], 'country' => $data['country']]);
             $church->users()->attach($user->id, ['role' => 'owner']);
-            return response()->json($this->payload($user), 201);
+            return $user;
         });
+        event(new Registered($user));
+        return response()->json($this->payload($user), 201);
     }
 
     public function login(Request $request)
     {
-        $data = $request->validate(['email' => ['required', 'email'], 'password' => ['required', 'string']]);
+        $request->merge(['email' => mb_strtolower(trim((string) $request->input('email')))]);
+        $data = $request->validate(['email' => ['required', 'email', 'max:255'], 'password' => ['required', 'string', 'max:1024']]);
         $user = User::where('email', $data['email'])->first();
-        if (! $user || ! Hash::check($data['password'], $user->password)) {
+        // Check a valid dummy hash even if the account does not exist.
+        $valid = Hash::check($data['password'], $user?->password ?? '$2y$12$LQv3c1yqBWVHxkd0LHAkCOYz6Ttx6VZmLVig8Y9q5eS4Tq6W6rq1K');
+        if (! $user || ! $valid) {
             throw ValidationException::withMessages(['email' => ['The provided credentials are incorrect.']]);
         }
         return response()->json($this->payload($user));
@@ -44,7 +51,7 @@ class AuthController extends Controller
 
     public function me(Request $request)
     {
-        return response()->json(['user' => $request->user()->only('id', 'name', 'email'), 'churches' => $request->user()->churches()->get(['churches.id', 'name', 'country'])]);
+        return response()->json($this->account($request->user()));
     }
 
     public function logout(Request $request)
@@ -53,10 +60,14 @@ class AuthController extends Controller
         return response()->noContent();
     }
 
+    public function account(User $user): array
+    {
+        return ['user' => $user->only('id', 'name', 'email', 'email_verified_at'),
+            'churches' => $user->churches()->get(['churches.id', 'name', 'country'])];
+    }
+
     private function payload(User $user): array
     {
-        return ['token' => $user->createToken('web', ['*'], now()->addDay())->plainTextToken,
-            'user' => $user->only('id', 'name', 'email'),
-            'churches' => $user->churches()->get(['churches.id', 'name', 'country'])];
+        return ['token' => $user->createToken('web', ['*'], now()->addDay())->plainTextToken] + $this->account($user);
     }
 }
