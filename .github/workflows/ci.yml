@@ -147,7 +147,7 @@ jobs:
               while IFS= read -r part; do
                 echo "::notice title=stage4-${device}-${n}::${part}"
                 n=$((n+1))
-              done < <(base64 -w0 "$RUNNER_TEMP/stage4-${device}.jpg" | fold -w 8000)
+              done < <(base64 -w0 "$RUNNER_TEMP/stage4-${device}.jpg" | fold -w 3500; echo)
             fi
           done
       - name: Save website screenshots
