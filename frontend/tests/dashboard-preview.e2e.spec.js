@@ -26,7 +26,7 @@ for (const [device, viewport] of Object.entries({ desktop: { width: 1440, height
       await page.getByRole('button', { name: 'Collapse sidebar' }).click()
       await page.getByRole('button', { name: 'Expand sidebar' }).click()
     }
-    await page.screenshot({ path: testInfo.outputPath(`preview-dashboard-${device}.png`), fullPage: true })
+    await page.screenshot({ path: testInfo.outputPath(`preview-dashboard-${device}.png`), fullPage: true, animations: 'disabled' })
     expect(calls).toEqual([])
     expect(await page.evaluate(() => sessionStorage.getItem('gospelreach_session'))).toBe('test-sentinel-not-a-token')
     await page.evaluate(() => sessionStorage.removeItem('gospelreach_session'))
