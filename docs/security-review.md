@@ -28,3 +28,5 @@ Verification and reset messages are queued as encrypted Laravel jobs after commi
 Privacy policy, terms text and durable versioned consent records are not implemented or legally approved. This is a developer review, not an independent security audit.
 
 For deployment constraints and explicit unimplemented CSRF/session protections, see [authentication architecture](authentication-architecture.md). Queue payload encryption depends on safeguarding APP_KEY and queue/database access; queue delivery is at-least-once, so duplicates can occur after a worker crash. External logging and mail-provider behavior are not controlled by this application.
+
+The production account-mail path rejects the `sync` queue and requires a persistent configured worker. Tests exercise encrypted queued payloads, stale reset-token checks, sanitized failure records and retrying a failed job. Bearer-only API tests also check that a forged session cookie/CSRF header without a bearer token cannot authorize a protected endpoint; this is **not** a substitute for CSRF tests of an eventual cookie implementation.

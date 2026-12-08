@@ -87,6 +87,25 @@ class QueueAndAuthHardeningTest extends TestCase
         $this->withToken($token)->getJson('/api/me')->assertUnauthorized();
     }
 
+    public function test_cookie_or_csrf_headers_cannot_authenticate_bearer_only_api(): void
+    {
+        // Current API does not enable Sanctum's stateful SPA middleware. This is
+        // not a test of cookie-based CSRF protection, which is not implemented.
+        $this->withHeaders(['Origin' => 'https://attacker.example.test', 'X-XSRF-TOKEN' => 'forged'])
+            ->withCookie('laravel_session', 'forged-session')
+            ->postJson('/api/logout')->assertUnauthorized();
+    }
+
+    public function test_bearer_token_is_stored_as_hash_not_plaintext(): void
+    {
+        $user = User::factory()->create();
+        $plain = $user->createToken('test')->plainTextToken;
+        [$id, $secret] = explode('|', $plain, 2);
+        $stored = DB::table('personal_access_tokens')->where('id', $id)->value('token');
+        $this->assertNotSame($secret, $stored);
+        $this->assertSame(hash('sha256', $secret), $stored);
+    }
+
     public function test_trusted_origin_is_explicit_and_untrusted_origin_is_not_allowed(): void
     {
         config(['cors.allowed_origins' => ['https://frontend.example.test']]);
