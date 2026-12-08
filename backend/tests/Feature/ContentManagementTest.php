@@ -77,7 +77,7 @@ class ContentManagementTest extends TestCase
         $this->withToken($token)->postJson($base.'/'.$id.'/duplicate')->assertCreated()->assertJsonCount(1, 'media');
         $this->withToken($token)->postJson($base, $this->data(['files' => [UploadedFile::fake()->create('bad.txt', 1, 'text/plain')]]))->assertUnprocessable();
         $this->withToken($token)->postJson($base, $this->data(['files' => [$upload()->size(10241)]]))->assertUnprocessable();
-        $mp4 = fn () => UploadedFile::fake()->createWithContent('video.mp4', hex2bin('000000186674797069736f6d0000020069736f6d69736f32'));
+        $mp4 = fn () => UploadedFile::fake()->createWithContent('video.mp4', file_get_contents(base_path('tests/Fixtures/one-frame.mp4')));
         $this->withToken($token)->postJson($base, $this->data(['files' => [$mp4()]]))->assertCreated()->assertJsonPath('format', 'Video');
         $this->withToken($token)->postJson($base, $this->data(['files' => [$mp4()->size(102401)]]))->assertUnprocessable();
         $this->withToken($token)->postJson($base, $this->data(['files' => [$upload(), $mp4()]]))->assertUnprocessable();
