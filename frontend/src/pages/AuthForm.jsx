@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import countries from "country-list/data.json";
+import { CountryCombobox } from "../components/CountryCombobox";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ArrowRight, Eye, EyeOff, LoaderCircle } from "lucide-react";
 import {
@@ -69,7 +69,6 @@ export function AuthForm({ register, onAuth }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [show, setShow] = useState(false);
-  const [countrySearch, setCountrySearch] = useState("");
   const submitting = useRef(false);
   const fields = register ? registerFields : loginFields;
   async function submit(e) {
@@ -142,20 +141,11 @@ export function AuthForm({ register, onAuth }) {
             </div>
             <div className="relative">
               {name === "country" ? (
-                <>
-                  <label htmlFor="country-search" className="sr-only">Search countries</label>
-                  <input id="country-search" type="search" autoComplete="off" value={countrySearch}
-                    onChange={(e) => setCountrySearch(e.target.value)} placeholder="Search countries"
-                    className={inputClass} disabled={busy} />
-                  <select id="auth-country" name="country" value={values.country || ""} disabled={busy}
-                    className={`${inputClass} ${errors.country ? "border-red-400" : ""}`}
-                    aria-invalid={!!errors.country} aria-describedby={errors.country ? "error-country" : undefined}
-                    onChange={(e) => { setValues({ ...values, country: e.target.value }); setErrors({ ...errors, country: "" }); }}>
-                    <option value="">Select your country</option>
-                    {countries.filter(({ name: country }) => country.toLowerCase().includes(countrySearch.trim().toLowerCase()) || country === values.country)
-                      .map(({ code, name: country }) => <option key={code} value={country}>{country}</option>)}
-                  </select>
-                </>
+                <CountryCombobox value={values.country || ""} disabled={busy} error={errors.country}
+                  onChange={(country) => {
+                    setValues({ ...values, country });
+                    if (errors.country) setErrors({ ...errors, country: "" });
+                  }} />
               ) : <input
                 id={`auth-${name}`}
                 name={name}
