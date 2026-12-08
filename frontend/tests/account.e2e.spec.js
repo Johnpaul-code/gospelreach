@@ -51,7 +51,8 @@ test('register, verify, update profile, log out, recover, reset and log in', asy
   await expect(page.getByRole('heading', {name:'Welcome back'})).toBeVisible()
   await page.getByRole('link', {name:'Forgot password?'}).click()
   await page.getByLabel('Email').fill(email)
-  const recoveryResponse = page.waitForResponse(response => response.url().includes('/api/forgot-password'), {timeout: 90000})
+  console.log('Recovery form validity:', await page.locator('main form').evaluate(form => ({valid: form.checkValidity(), fields: [...form.elements].map(x => ({type:x.type, valid:x.validity?.valid, message:x.validationMessage, disabled:x.disabled}))})))
+  const recoveryResponse = page.waitForResponse(response => response.url().includes('/api/forgot-password'), {timeout: 10000})
   await page.getByRole('button', {name:'Send reset link'}).click()
   const recovery = await recoveryResponse
   console.log('Recovery HTTP status:', recovery.status())
