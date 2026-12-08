@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Activity, ArrowRight, BarChart3, Blocks, CalendarDays, ChevronLeft, ChevronRight, Church, CircleHelp, Compass, FileText, LayoutGrid, ListTodo, LogOut, Megaphone, Menu, Settings, UsersRound, X } from 'lucide-react'
 import { Brand } from './Marketing'
@@ -14,6 +14,36 @@ export function Dashboard({ session, setSession, preview: requestedPreview = fal
   const preview = __GOSPEL_REVIEW_DEV__ && requestedPreview
   const [collapsed, setCollapsed] = useState(false)
   const [mobileMenu, setMobileMenu] = useState(false)
+  const [isDesktop, setIsDesktop] = useState(() => window.matchMedia('(min-width: 1024px)').matches)
+  const openButtonRef = useRef(null)
+  const closeButtonRef = useRef(null)
+  const sidebarRef = useRef(null)
+  const closeDrawer = useCallback(() => {
+    setMobileMenu(false)
+    requestAnimationFrame(() => openButtonRef.current?.focus())
+  }, [])
+  useEffect(() => {
+    const media = window.matchMedia('(min-width: 1024px)')
+    const change = event => { setIsDesktop(event.matches); if (event.matches) setMobileMenu(false) }
+    media.addEventListener('change', change)
+    return () => media.removeEventListener('change', change)
+  }, [])
+  useEffect(() => {
+    if (!mobileMenu || isDesktop) return
+    closeButtonRef.current?.focus()
+    const onKeyDown = event => {
+      if (event.key === 'Escape') { event.preventDefault(); closeDrawer(); return }
+      if (event.key !== 'Tab') return
+      const elements = [...(sidebarRef.current?.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])') || [])]
+        .filter(element => element.getClientRects().length > 0)
+      if (!elements.length) { event.preventDefault(); return }
+      const first = elements[0], last = elements[elements.length - 1]
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus() }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [mobileMenu, isDesktop, closeDrawer])
   const [today] = useState(() => new Date())
   const navigate = useNavigate()
   const location = useLocation()
@@ -25,16 +55,16 @@ export function Dashboard({ session, setSession, preview: requestedPreview = fal
   const sidebar = <><div className={`flex h-20 items-center border-b border-slate-100 px-5 ${collapsed ? 'justify-center' : 'justify-between'}`}>
       {collapsed ? <span className="grid h-9 w-9 place-items-center rounded-xl bg-indigo-600 text-white"><Church size={19} /></span> : <Brand />}
       <button type="button" className="hidden rounded-lg p-1 text-slate-400 hover:bg-slate-100 lg:block" onClick={() => setCollapsed(!collapsed)} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>{collapsed ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}</button>
-      <button type="button" className="rounded-lg p-2 text-slate-500 lg:hidden" onClick={() => setMobileMenu(false)} aria-label="Close navigation"><X size={20} /></button>
+      <button type="button" ref={closeButtonRef} className="rounded-lg p-2 text-slate-500 lg:hidden" onClick={closeDrawer} aria-label="Close navigation"><X size={20} /></button>
     </div><div className="flex flex-1 flex-col overflow-y-auto px-3 py-6"><p className={`px-3 text-[10px] font-bold uppercase tracking-[.16em] text-slate-400 ${collapsed ? 'lg:sr-only' : ''}`}>Workspace</p>
-      <nav aria-label="Workspace navigation" className="mt-3 space-y-1">{navigation.map(([name, Icon], index) => index === 0 ? <Link key={name} to={preview ? "/preview-dashboard" : "/dashboard"} aria-current="page" className="flex items-center gap-3 rounded-lg bg-indigo-50 px-3 py-3 text-sm font-semibold text-indigo-700"><Icon size={18} className="shrink-0" /><span className={collapsed ? 'lg:sr-only' : ''}>{name}</span></Link> : <div key={name} title={`${name} — coming later`} aria-label={`${name} — coming later`} className="flex items-center gap-3 rounded-lg px-3 py-3 text-sm text-slate-400"><Icon size={18} className="shrink-0" /><span className={`flex-1 ${collapsed ? 'lg:sr-only' : ''}`}>{name}</span><span className={`text-[10px] ${collapsed ? 'lg:hidden' : ''}`}>Later</span></div>)}</nav>
+      <nav aria-label="Workspace navigation" className="mt-3 space-y-1">{navigation.map(([name, Icon], index) => index === 0 ? <Link key={name} to={preview ? "/preview-dashboard" : "/dashboard"} onClick={() => { if (!isDesktop) closeDrawer() }} aria-current="page" className="flex items-center gap-3 rounded-lg bg-indigo-50 px-3 py-3 text-sm font-semibold text-indigo-700"><Icon size={18} className="shrink-0" /><span className={collapsed ? 'lg:sr-only' : ''}>{name}</span></Link> : <div key={name} title={`${name} — coming later`} aria-label={`${name} — coming later`} className="flex items-center gap-3 rounded-lg px-3 py-3 text-sm text-slate-400"><Icon size={18} className="shrink-0" /><span className={`flex-1 ${collapsed ? 'lg:sr-only' : ''}`}>{name}</span><span className={`text-[10px] ${collapsed ? 'lg:hidden' : ''}`}>Later</span></div>)}</nav>
       <div className="mt-auto border-t border-slate-100 pt-5"><div className="flex items-center gap-3 px-3 py-2 text-sm text-slate-400"><CircleHelp size={18} /><span className={collapsed ? 'lg:sr-only' : ''}>Help · Coming later</span></div>{preview ? <span className="flex items-center gap-3 px-3 py-2 text-sm text-slate-400"><Settings size={18} /><span className={collapsed ? 'lg:sr-only' : ''}>User profile · unavailable</span></span> : <Link to="/profile" className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50"><Settings size={18} /><span className={collapsed ? 'lg:sr-only' : ''}>User profile</span></Link>}</div>
     </div></>
   return <div className="min-h-screen bg-[#F8FAFC] text-[#101828]">
-    {mobileMenu && <div className="fixed inset-0 z-40 bg-slate-900/40 lg:hidden" onClick={() => setMobileMenu(false)} aria-hidden="true" />}
-    <aside className={`fixed inset-y-0 left-0 z-50 flex w-72 flex-col border-r border-slate-200 bg-white transition-transform lg:translate-x-0 ${mobileMenu ? 'translate-x-0' : '-translate-x-full'} ${collapsed ? 'lg:w-20' : 'lg:w-64'}`}>{sidebar}</aside>
-    <div className={`transition-[padding] ${collapsed ? 'lg:pl-20' : 'lg:pl-64'}`}>
-      <header className="flex min-h-20 items-center justify-between gap-3 border-b border-slate-200 bg-white px-5 sm:px-8"><div className="flex items-center gap-3"><button className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 lg:hidden" onClick={() => setMobileMenu(true)} aria-label="Open navigation" aria-expanded={mobileMenu}><Menu size={21} /></button><div><p className="text-xs text-slate-400">Your workspace</p><p className="max-w-44 truncate text-sm font-semibold sm:max-w-none">{church?.name || 'No church workspace'}</p></div></div><div className="flex items-center gap-3"><div className="hidden text-right sm:block"><p className="text-sm font-semibold">{session.user.name}</p><p className="text-xs text-slate-400">{church?.pivot?.role || 'Member'}</p></div><span aria-hidden="true" className="grid h-10 w-10 place-items-center rounded-full bg-indigo-50 text-sm font-semibold text-indigo-700">{session.user.name?.slice(0, 1).toUpperCase()}</span>{preview ? <a href="/login" className="rounded-lg px-2 py-2 text-xs font-semibold text-indigo-700">Exit preview</a> : <button onClick={logout} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" aria-label="Log out" title="Log out"><LogOut size={19} /></button>}</div></header>
+    {mobileMenu && <div className="fixed inset-0 z-40 bg-slate-900/40 lg:hidden" onClick={closeDrawer} aria-hidden="true" />}
+    <aside id="workspace-sidebar" ref={sidebarRef} inert={!isDesktop && !mobileMenu ? true : undefined} aria-hidden={!isDesktop && !mobileMenu ? true : undefined} role={!isDesktop && mobileMenu ? 'dialog' : undefined} aria-modal={!isDesktop && mobileMenu ? true : undefined} aria-label={!isDesktop && mobileMenu ? 'Workspace menu' : undefined} className={`fixed inset-y-0 left-0 z-50 flex w-72 flex-col border-r border-slate-200 bg-white transition-transform lg:translate-x-0 ${mobileMenu ? 'translate-x-0' : '-translate-x-full'} ${collapsed ? 'lg:w-20' : 'lg:w-64'}`}>{sidebar}</aside>
+    <div inert={!isDesktop && mobileMenu ? true : undefined} className={`transition-[padding] ${collapsed ? 'lg:pl-20' : 'lg:pl-64'}`}>
+      <header className="flex min-h-20 items-center justify-between gap-3 border-b border-slate-200 bg-white px-5 sm:px-8"><div className="flex items-center gap-3"><button ref={openButtonRef} className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 lg:hidden" onClick={() => setMobileMenu(true)} aria-label="Open navigation" aria-controls="workspace-sidebar" aria-expanded={mobileMenu}><Menu size={21} /></button><div><p className="text-xs text-slate-400">Your workspace</p><p className="max-w-44 truncate text-sm font-semibold sm:max-w-none">{church?.name || 'No church workspace'}</p></div></div><div className="flex items-center gap-3"><div className="hidden text-right sm:block"><p className="text-sm font-semibold">{session.user.name}</p><p className="text-xs text-slate-400">{church?.pivot?.role || 'Member'}</p></div><span aria-hidden="true" className="grid h-10 w-10 place-items-center rounded-full bg-indigo-50 text-sm font-semibold text-indigo-700">{session.user.name?.slice(0, 1).toUpperCase()}</span>{preview ? <a href="/login" className="rounded-lg px-2 py-2 text-xs font-semibold text-indigo-700">Exit preview</a> : <button onClick={logout} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" aria-label="Log out" title="Log out"><LogOut size={19} /></button>}</div></header>
       <main className="mx-auto max-w-6xl px-5 py-8 sm:px-8 sm:py-10">
         <div className="flex flex-wrap items-start justify-between gap-4"><div><p className="text-xs font-semibold uppercase tracking-[.14em] text-indigo-600">Overview</p><h1 className="mt-2 text-3xl font-semibold tracking-tight">Welcome, {session.user.name}.</h1><p className="mt-2 text-sm text-slate-500">{church ? `${church.name} · ${church.country}` : 'Your account is not associated with a church yet.'}</p></div><div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-500"><CalendarDays size={15} />{new Intl.DateTimeFormat(undefined, { dateStyle: 'long' }).format(today)}</div></div>
         {(location.state?.notice || session.onboardingNotice) && <p role="status" className="mt-5 rounded-lg bg-indigo-50 p-4 text-sm text-indigo-800">{location.state?.notice || session.onboardingNotice}</p>}

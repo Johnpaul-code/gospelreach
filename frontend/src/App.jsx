@@ -7,6 +7,7 @@ import {
 } from "react-router-dom";
 import { Dashboard } from "./pages/Dashboard";
 import { Onboarding } from "./pages/Onboarding";
+import { VerificationGate } from "./pages/VerificationGate";
 import {
   Header,
   Home,
@@ -110,9 +111,11 @@ function AuthenticatedApp() {
             loading ? (
               <p className="p-8">Loading…</p>
             ) : sessionError ? workspaceError : session ? (
-              session.user.email_verified_at && session.churches[0] && !session.churches[0].onboarding_completed_at
-                ? <Navigate to="/onboarding" replace />
-                : <Dashboard session={session} setSession={setSession} />
+              !session.user.email_verified_at
+                ? <VerificationGate session={session} setSession={setSession} />
+                : session.churches[0] && !session.churches[0].onboarding_completed_at
+                  ? <Navigate to="/onboarding" replace />
+                  : <Dashboard session={session} setSession={setSession} />
             ) : (
               <Navigate to="/login" replace />
             )

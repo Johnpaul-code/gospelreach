@@ -41,6 +41,43 @@ class ChurchOnboardingTest extends TestCase
         $this->withToken($token)->getJson('/api/me')->assertOk()->assertJsonPath('churches.0.location', 'Accra')->assertJsonPath('churches.0.onboarding_completed_at', $response->json('onboarding_completed_at'));
     }
 
+    public function test_verified_admin_can_submit_and_persist_church_profile(): void
+    {
+        $owner = User::factory()->create();
+        $church = $this->workspace($owner);
+        $admin = User::factory()->create();
+        $church->users()->attach($admin->id, ['role' => 'admin']);
+        $token = $admin->createToken('admin-test')->plainTextToken;
+        $this->withToken($token)->postJson('/api/churches/'.$church->id.'/onboarding', [
+            'name' => 'Admin Church', 'country' => 'Ghana', 'description' => 'Admin profile',
+            'location' => 'Accra', 'website' => 'https://example.org',
+        ])->assertOk()->assertJsonPath('name', 'Admin Church')->assertJsonPath('location', 'Accra');
+        $this->assertDatabaseHas('churches', ['id' => $church->id, 'name' => 'Admin Church', 'country' => 'Ghana', 'description' => 'Admin profile']);
+        $this->assertNotNull($church->fresh()->onboarding_completed_at);
+    }
+
+    public function test_unverified_account_responses_hide_workspace_until_email_is_verified(): void
+    {
+        $user = User::factory()->unverified()->create(['email' => 'verification-gate@example.test', 'password' => 'dummy-test-password']);
+        $church = $this->workspace($user);
+        $church->update(['description' => 'Private description', 'location' => 'Private city', 'website' => 'https://example.org']);
+        $login = $this->postJson('/api/login', ['email' => $user->email, 'password' => 'dummy-test-password'])
+            ->assertOk()->assertJsonCount(0, 'churches')->assertJsonMissing(['name' => 'Original Church']);
+        $token = $login->json('token');
+        $this->withToken($token)->getJson('/api/me')->assertOk()->assertJsonCount(0, 'churches')
+            ->assertJsonMissing(['description' => 'Private description'])->assertJsonMissing(['location' => 'Private city']);
+        $this->withToken($token)->patchJson('/api/profile', ['name' => 'Updated owner', 'current_password' => 'dummy-test-password'])
+            ->assertOk()->assertJsonCount(0, 'churches')->assertJsonMissing(['name' => 'Original Church']);
+        $this->withToken($token)->getJson('/api/churches/'.$church->id)->assertForbidden();
+        $this->withToken($token)->getJson('/api/churches/'.$church->id.'/logo')->assertForbidden();
+        $this->withToken($token)->postJson('/api/churches/'.$church->id.'/onboarding', ['name' => 'Altered', 'country' => 'Nigeria'])->assertForbidden();
+        $user->markEmailAsVerified();
+        app('auth')->forgetGuards();
+        $this->withToken($token)->getJson('/api/me')->assertOk()->assertJsonCount(1, 'churches')
+            ->assertJsonPath('churches.0.name', 'Original Church')->assertJsonPath('churches.0.description', 'Private description');
+        $this->withToken($token)->getJson('/api/churches/'.$church->id)->assertOk();
+    }
+
     public function test_validation_does_not_complete_onboarding(): void
     {
         $owner = User::factory()->create();
@@ -71,6 +108,9 @@ class ChurchOnboardingTest extends TestCase
         }
         $this->assertNull($church->fresh()->onboarding_completed_at);
         app('auth')->forgetGuards();
-        $this->withToken($outsider->createToken('test2')->plainTextToken)->get('/api/churches/'.$church->id.'/logo')->assertNotFound();
+        $outsiderToken = $outsider->createToken('test2')->plainTextToken;
+        $this->withToken($outsiderToken)->get('/api/churches/'.$church->id.'/logo')->assertNotFound();
+        $this->withToken($outsiderToken)->getJson('/api/churches/'.$church->id)->assertNotFound();
+        $this->withToken($outsiderToken)->getJson('/api/me')->assertOk()->assertJsonCount(0, 'churches');
     }
 }

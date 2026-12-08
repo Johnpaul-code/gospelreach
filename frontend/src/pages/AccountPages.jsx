@@ -416,7 +416,9 @@ export function VerifyNotice({ session }) {
         Verify your email to access your church workspace.{" "}
         {session.verification_email_queued === false
           ? "We could not queue a verification email. Please try again below."
-          : "A verification email is queued. Check your inbox and follow the link."}
+          : session.verification_email_queued === true
+            ? "A verification email is queued. Check your inbox and follow the link."
+            : "Check your inbox for the verification link, or request another email below."}
       </p>
       <button
         className="mt-3 font-semibold text-indigo-700"
