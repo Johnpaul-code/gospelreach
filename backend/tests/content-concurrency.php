@@ -16,7 +16,7 @@ if (($argv[1] ?? '') === 'worker') {
     $files = [];
     if (! empty($spec['image'])) $files['files'] = [new \Illuminate\Http\UploadedFile($spec['image'], 'image.png', 'image/png', null, true)];
     if (! empty($spec['video'])) $files['files'] = [new \Illuminate\Http\UploadedFile($spec['video'], 'video.mp4', 'video/mp4', null, true)];
-    $request = \Illuminate\Http\Request::create($spec['url'], 'POST', $spec['data'], [], $files, [
+    $request = \Illuminate\Http\Request::create($spec['url'], $spec['method'] ?? 'POST', $spec['data'], [], $files, [
         'HTTP_AUTHORIZATION' => 'Bearer '.$spec['token'], 'HTTP_ACCEPT' => 'application/json',
     ]);
     $kernel = $app->make(\Illuminate\Contracts\Http\Kernel::class);
@@ -99,6 +99,30 @@ try {
     $workers = [spawn(editSpec($post, ['remove_media' => [$asset->id]]))]; waitForLocks(1, $workers); $locked->delete(); DB::commit();
     check(results($workers) === [404], 'Attachment removal begun before Trash must be rejected.');
     check($post->allMedia()->whereKey($asset->id)->exists() && Storage::disk('local')->exists($asset->path), 'Trash did not preserve attachment.');
+
+    // Two real API mutations compete after a third connection releases the row.
+    $post = postWithMedia(1); $asset = $post->media()->firstOrFail();
+    DB::beginTransaction(); ContentPost::whereKey($post->id)->lockForUpdate()->firstOrFail();
+    $delete = editSpec($post, []); $delete['method'] = 'DELETE';
+    $workers = [spawn(editSpec($post, [])), spawn($delete)]; waitForLocks(2, $workers); DB::commit();
+    $statuses = results($workers);
+    check($statuses === [200, 204] || $statuses === [204, 404], 'Edit/Delete race returned unexpected statuses: '.json_encode($statuses));
+    $deleted = ContentPost::onlyTrashed()->findOrFail($post->id);
+    check($deleted->title === ($statuses === [200, 204] ? 'Edited' : 'Original'), 'Edit and Trash did not serialize.');
+    check(Storage::disk('local')->exists($asset->path), 'Edit/Delete race lost recoverable media.');
+
+    $post = postWithMedia(1); $asset = $post->media()->firstOrFail();
+    DB::beginTransaction(); ContentPost::whereKey($post->id)->lockForUpdate()->firstOrFail();
+    $delete = editSpec($post, []); $delete['method'] = 'DELETE';
+    $workers = [spawn(editSpec($post, ['remove_media' => [$asset->id]])), spawn($delete)]; waitForLocks(2, $workers); DB::commit();
+    $statuses = results($workers);
+    check($statuses === [200, 204] || $statuses === [204, 404], 'Removal/Delete race returned unexpected statuses: '.json_encode($statuses));
+    $deleted = ContentPost::onlyTrashed()->findOrFail($post->id);
+    if ($statuses === [204, 404]) {
+        check($deleted->media()->whereKey($asset->id)->exists() && Storage::disk('local')->exists($asset->path), 'Trash-first race lost recoverable media.');
+    } else {
+        check(! $deleted->media()->whereKey($asset->id)->exists(), 'Edit-first removal was not committed before Trash.');
+    }
 
     $post = postWithMedia(9);
     DB::beginTransaction(); ContentPost::whereKey($post->id)->lockForUpdate()->firstOrFail();
