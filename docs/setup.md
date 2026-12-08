@@ -40,3 +40,7 @@ npm run dev
 Vite proxies `/api` to the local Laravel server. For a separate backend, set `VITE_API_BASE_URL` in `frontend/.env.local` to its HTTPS API URL and configure the backend's `FRONTEND_ORIGINS` to exact comma-separated browser origins; restart both servers after environment changes. Run `npm run build` and `npm run lint`.
 
 CI uses MySQL, checks migration rollback/reapply, exercises the Vite proxy against a live Laravel API, and runs Chromium account flows against a disposable Mailpit inbox. See [security review](security-review.md) before considering any public release. Redis and a queue worker are needed for later background-processing features.
+
+### Registration connectivity troubleshooting
+
+Registration sends `POST /api/register` through Vite's development proxy to Laravel on port 8000. The frontend preview alone does not start Laravel, MySQL, or a queue worker; without them the proxy returns 502 and no account can be created. Start the backend and services described above before testing registration. A Vercel frontend has no Vite proxy: set `VITE_API_BASE_URL` at build time to the separately hosted HTTPS Laravel API ending in `/api`, and configure its exact frontend origin in `FRONTEND_ORIGINS`. A frontend-only preview cannot provide working authentication. Never enter real credentials in a test environment. None of this implies that a backend has been deployed or approved for production.

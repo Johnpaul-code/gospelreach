@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import countries from "country-list/data.json";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ArrowRight, Eye, EyeOff, LoaderCircle } from "lucide-react";
 import {
@@ -19,7 +20,7 @@ const registerFields = [
     "Your church or ministry",
     "organization",
   ],
-  ["country", "Country", "text", "Your country", "country-name"],
+  ["country", "Country", "select", "Select your country", "off"],
   ["password", "Password", "password", "Create a password", "new-password"],
   [
     "password_confirmation",
@@ -48,7 +49,7 @@ function validate(values, register) {
   if (register && !values.church_name?.trim())
     errors.church_name = "Enter your church or ministry name.";
   if (register && !values.country?.trim())
-    errors.country = "Enter your country.";
+    errors.country = "Select your country.";
   if (!values.password) errors.password = "Enter your password.";
   else if (register && values.password.length < 8)
     errors.password = "Use at least 8 characters.";
@@ -68,13 +69,17 @@ export function AuthForm({ register, onAuth }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [show, setShow] = useState(false);
+  const [countrySearch, setCountrySearch] = useState("");
+  const submitting = useRef(false);
   const fields = register ? registerFields : loginFields;
   async function submit(e) {
     e.preventDefault();
+    if (submitting.current) return;
     setError("");
     const next = validate(values, register);
     setErrors(next);
     if (Object.keys(next).length) return;
+    submitting.current = true;
     setBusy(true);
     try {
       const data = await request(register ? "/register" : "/login", {
@@ -82,10 +87,22 @@ export function AuthForm({ register, onAuth }) {
         body: values,
       });
       onAuth(data);
-      navigate("/dashboard");
+      navigate("/dashboard", { state: register ? { notice: "Account created successfully. Please verify your email to continue." } : null });
     } catch (err) {
-      setError(err.message);
+      if (register && err.status === 422 && Object.keys(err.errors).length) {
+        const fieldErrors = {};
+        for (const [field, messages] of Object.entries(err.errors)) {
+          if (registerFields.some(([name]) => name === field) || field === "terms") {
+            fieldErrors[field] = field === "email" && messages.some(message => message.toLowerCase().includes("taken"))
+              ? "This email address is already registered. Try logging in instead."
+              : messages[0];
+          }
+        }
+        setErrors(fieldErrors);
+        setError("Please correct the highlighted fields.");
+      } else setError(err.message);
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   }
@@ -124,8 +141,24 @@ export function AuthForm({ register, onAuth }) {
               )}
             </div>
             <div className="relative">
-              <input
+              {name === "country" ? (
+                <>
+                  <label htmlFor="country-search" className="sr-only">Search countries</label>
+                  <input id="country-search" type="search" autoComplete="off" value={countrySearch}
+                    onChange={(e) => setCountrySearch(e.target.value)} placeholder="Search countries"
+                    className={inputClass} disabled={busy} />
+                  <select id="auth-country" name="country" value={values.country || ""} disabled={busy}
+                    className={`${inputClass} ${errors.country ? "border-red-400" : ""}`}
+                    aria-invalid={!!errors.country} aria-describedby={errors.country ? "error-country" : undefined}
+                    onChange={(e) => { setValues({ ...values, country: e.target.value }); setErrors({ ...errors, country: "" }); }}>
+                    <option value="">Select your country</option>
+                    {countries.filter(({ name: country }) => country.toLowerCase().includes(countrySearch.trim().toLowerCase()) || country === values.country)
+                      .map(({ code, name: country }) => <option key={code} value={country}>{country}</option>)}
+                  </select>
+                </>
+              ) : <input
                 id={`auth-${name}`}
+                name={name}
                 className={`${inputClass} ${type === "password" ? "pr-12" : ""} ${errors[name] ? "border-red-400" : ""}`}
                 type={type === "password" && show ? "text" : type}
                 placeholder={placeholder}
@@ -144,7 +177,7 @@ export function AuthForm({ register, onAuth }) {
                       : undefined
                 }
                 disabled={busy}
-              />
+              />}
               {type === "password" && (
                 <button
                   type="button"
@@ -173,6 +206,8 @@ export function AuthForm({ register, onAuth }) {
             <label className="flex items-start gap-3 text-[13px] leading-5 text-slate-600">
               <input
                 type="checkbox"
+                name="terms"
+                disabled={busy}
                 checked={!!values.terms}
                 onChange={(e) =>
                   setValues({ ...values, terms: e.target.checked })

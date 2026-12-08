@@ -6,6 +6,7 @@ import {
   Route,
   Routes,
   useNavigate,
+  useLocation,
 } from "react-router-dom";
 import { LogOut } from "lucide-react";
 import {
@@ -29,6 +30,7 @@ import {
 
 function Dashboard({ session, setSession }) {
   const navigate = useNavigate();
+  const location = useLocation();
   async function logout() {
     try {
       await request("/logout", { method: "POST", token: session.token });
@@ -63,6 +65,7 @@ function Dashboard({ session, setSession }) {
             <LogOut size={16} /> Log out
           </button>
         </div>
+        {location.state?.notice && <p role="status" className="mt-5 rounded-lg bg-indigo-50 p-4 text-sm text-indigo-800">{location.state.notice}</p>}
         <VerifyNotice session={session} />
         <Link
           to="/profile"

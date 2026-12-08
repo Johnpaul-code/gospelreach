@@ -115,6 +115,11 @@ jobs:
             status=$?
           fi
           cat "$RUNNER_TEMP/browser-tests.log"
+          if [ "$status" -eq 0 ]; then
+            # Independently check the two browser registrations in MySQL, without exposing credentials.
+            count=$(mysql -h 127.0.0.1 -u root -p"$DB_PASSWORD" -N -s "$DB_DATABASE" -e "SELECT COUNT(*) FROM churches WHERE (name = 'Browser Church' AND country = 'Nigeria') OR (name = 'Mobile Browser Church' AND country = 'Ghana')" 2>/dev/null)
+            if [ "$count" != 2 ]; then echo "Browser registration database verification failed"; status=1; fi
+          fi
           if [ "$status" -ne 0 ]; then
             output=$(head -c 12000 "$RUNNER_TEMP/browser-tests.log")
             output="${output//'%'/'%25'}"

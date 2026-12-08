@@ -20,6 +20,26 @@ class AuthenticationTest extends TestCase
         $this->withToken($response->json('token'))->getJson('/api/me')->assertOk()->assertJsonCount(1, 'churches');
     }
 
+    public function test_registration_rejects_duplicate_email_and_missing_country_and_saves_selected_country(): void
+    {
+        $payload = [
+            'name' => 'Test Owner', 'email' => 'new-owner@example.test',
+            'password' => 'temporary-test-password', 'password_confirmation' => 'temporary-test-password',
+            'church_name' => 'Test Church', 'country' => 'Ghana', 'terms' => true,
+        ];
+        $this->postJson('/api/register', array_merge($payload, ['country' => '']))
+            ->assertUnprocessable()->assertJsonValidationErrors(['country']);
+        $this->assertDatabaseMissing('users', ['email' => $payload['email']]);
+        $this->postJson('/api/register', $payload)->assertCreated()
+            ->assertJsonPath('user.name', 'Test Owner')->assertJsonPath('user.email', $payload['email'])
+            ->assertJsonPath('churches.0.name', 'Test Church')->assertJsonPath('churches.0.country', 'Ghana');
+        $this->assertDatabaseHas('users', ['email' => $payload['email'], 'name' => 'Test Owner']);
+        $this->assertDatabaseHas('churches', ['name' => 'Test Church', 'country' => 'Ghana']);
+        $this->postJson('/api/register', $payload)->assertUnprocessable()->assertJsonValidationErrors(['email']);
+        $this->postJson('/api/register', array_merge($payload, ['email' => 'not-an-email']))
+            ->assertUnprocessable()->assertJsonValidationErrors(['email']);
+    }
+
     public function test_validation_and_authentication(): void
     {
         $this->postJson('/api/register', [])->assertUnprocessable()->assertJsonValidationErrors(['name', 'email', 'password', 'church_name', 'country', 'terms']);
