@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\AccountController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\ChurchController;
+use App\Http\Controllers\Api\ContentController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('throttle:10,1')->group(function () {
@@ -19,6 +20,15 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/email/verification-notification', [AccountController::class, 'resend'])->middleware('throttle:6,1');
     Route::patch('/profile', [AccountController::class, 'update'])->middleware('throttle:10,1');
     Route::middleware('verified')->group(function () {
+        Route::get('/churches/{church}/content-categories', [ContentController::class, 'categories']);
+        Route::get('/churches/{church}/content', [ContentController::class, 'index']);
+        Route::post('/churches/{church}/content', [ContentController::class, 'save']);
+        Route::get('/churches/{church}/content/{content}', [ContentController::class, 'show']);
+        Route::post('/churches/{church}/content/{content}', [ContentController::class, 'save']);
+        Route::delete('/churches/{church}/content/{content}', [ContentController::class, 'delete']);
+        Route::post('/churches/{church}/content/{content}/duplicate', [ContentController::class, 'duplicate']);
+        Route::post('/churches/{church}/content/{content}/{action}', [ContentController::class, 'archive'])->whereIn('action', ['archive', 'restore']);
+        Route::get('/churches/{church}/content/{content}/media/{media}', [ContentController::class, 'media']);
         Route::post('/churches/{church}/onboarding', [ChurchController::class, 'completeOnboarding'])->middleware('throttle:10,1');
         Route::get('/churches/{church}/logo', [ChurchController::class, 'logo']);
         Route::get('/churches/{church}', [ChurchController::class, 'show']);
