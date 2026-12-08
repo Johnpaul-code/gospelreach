@@ -48,7 +48,7 @@ class ChurchOnboardingTest extends TestCase
         $token = $owner->createToken('test')->plainTextToken;
         $this->withToken($token)->postJson('/api/churches/'.$church->id.'/onboarding', ['name' => '', 'country' => '', 'website' => 'not-a-url'])
             ->assertUnprocessable()->assertJsonValidationErrors(['name', 'country', 'website']);
-        $this->withToken($token)->postJson('/api/churches/'.$church->id.'/onboarding', ['name' => 'Test', 'country' => 'Nigeria', 'logo' => UploadedFile::fake()->createWithContent('not-image.png', 'not an image')])
+        $this->withToken($token)->postJson('/api/churches/'.$church->id.'/onboarding', ['name' => 'Test', 'country' => 'Nigeria', 'logo' => UploadedFile::fake()->create('not-image.txt', 1, 'text/plain')])
             ->assertUnprocessable()->assertJsonValidationErrors(['logo']);
         $this->assertNull($church->fresh()->onboarding_completed_at);
         $this->assertSame('Original Church', $church->fresh()->name);
