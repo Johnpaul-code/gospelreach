@@ -39,7 +39,7 @@ export function Onboarding({ session, setSession }) {
     if (logo) body.append('logo', logo)
     try {
       const saved = await request(`/churches/${church.id}/onboarding`, { method: 'POST', token: session.token, body })
-      setSession(current => ({ ...current, churches: current.churches.map(item => item.id === saved.id ? { ...item, ...saved } : item) }))
+      setSession(current => ({ ...current, onboardingNotice: 'Church profile saved. Your workspace is ready.', churches: current.churches.map(item => item.id === saved.id ? { ...item, ...saved } : item) }))
       navigate('/dashboard', { replace: true, state: { notice: 'Church profile saved. Your workspace is ready.' } })
     } catch (err) {
       if (err.status === 422) { setErrors(Object.fromEntries(Object.entries(err.errors).map(([key, value]) => [key, value[0]]))); setStep(1); setError('Please review the highlighted fields.') }
