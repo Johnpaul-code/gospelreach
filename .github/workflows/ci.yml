@@ -53,17 +53,22 @@ jobs:
           tools: composer:v2
       - run: cp .env.example .env
       - run: composer install --no-interaction --prefer-dist
-      - name: Transfer generated Composer lockfile
+      - name: Transfer Composer lockfile part one
         shell: bash
         run: |
           gzip -n -c composer.lock | base64 -w 0 > "$RUNNER_TEMP/lock.b64"
-          split -b 24000 "$RUNNER_TEMP/lock.b64" "$RUNNER_TEMP/lock.part."
-          i=0
-          for part in "$RUNNER_TEMP"/lock.part.*; do
-            echo "::notice title=ComposerLockChunk${i}::$(cat "$part")"
-            i=$((i + 1))
+          split -b 3500 -d "$RUNNER_TEMP/lock.b64" "$RUNNER_TEMP/lock.part."
+          for part in "$RUNNER_TEMP"/lock.part.0*; do
+            echo "::notice title=ComposerLockChunk$(basename "$part" | cut -d. -f3)::$(cat "$part")"
           done
           echo "::notice title=ComposerLockSHA256::$(sha256sum composer.lock | cut -d ' ' -f1)"
+      - name: Transfer Composer lockfile part two
+        shell: bash
+        run: |
+          for part in "$RUNNER_TEMP"/lock.part.[1-9]*; do
+            [ -e "$part" ] || continue
+            echo "::notice title=ComposerLockChunk$(basename "$part" | cut -d. -f3)::$(cat "$part")"
+          done
       - name: Verify MySQL migration rollback and reapply
         run: |
           php artisan migrate:fresh --force
