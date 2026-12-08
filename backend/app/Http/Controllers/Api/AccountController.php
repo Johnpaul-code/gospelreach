@@ -42,7 +42,7 @@ class AccountController extends Controller
         $request->merge(['email' => mb_strtolower(trim((string) $request->input('email')))]);
         $data = $request->validate(['email' => ['required', 'email', 'max:255']]);
         app(EmailDelivery::class)->attempt(fn () => PasswordBroker::sendResetLink($data));
-        return response()->json(['message' => 'If an account exists, a reset link has been sent.']);
+        return response()->json(['message' => 'If an account exists, a reset link may be sent. If it does not arrive, please try again later.']);
     }
 
     public function reset(Request $request)

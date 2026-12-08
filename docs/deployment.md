@@ -14,7 +14,7 @@ Backend: a separate PHP-compatible host or VPS with HTTPS, PHP 8.2+, Composer, M
 
 ### Browser-based end-to-end testing
 
-The CI smoke test exercises Vite's proxy, Laravel and MySQL with HTTP requests; it is **not** an automated browser test. Before release, run browser tests against production-like HTTPS origins and a disposable database/mail inbox: registration, verification link, login/logout, wrong and expired links, recovery, password change, profile and email change, token revocation, and two users in separate churches attempting direct access to each other's records. Check errors, refresh and deep links, CORS, keyboard access, responsive layouts and all supported browsers. Never use production personal data for test fixtures. Record the actual test results rather than treating the proxy smoke test as browser coverage.
+CI runs a Chromium browser flow against Vite, Laravel, MySQL and a disposable Mailpit inbox, in addition to the proxy smoke test. This uses local HTTP and is not production-provider or cross-browser coverage. Before release, run additional browser tests against production-like HTTPS origins and a disposable database/mail inbox: registration, verification link, login/logout, wrong and expired links, recovery, password change, profile and email change, token revocation, and two users in separate churches attempting direct access to each other's records. Check errors, refresh and deep links, CORS, keyboard access, responsive layouts and all supported browsers. Never use production personal data for test fixtures. Record the actual test results rather than treating the proxy smoke test as browser coverage.
 
 ### Additional release requirements
 

@@ -120,6 +120,26 @@ class AccountSecurityTest extends TestCase
         $this->assertFalse($called);
     }
 
+    public function test_delivery_exception_details_are_not_logged(): void
+    {
+        \Illuminate\Support\Facades\Log::shouldReceive('warning')->once()
+            ->with('Email delivery failed. Check mail provider configuration and delivery health.');
+        $result = app(\App\Services\EmailDelivery::class)->attempt(function () {
+            throw new \RuntimeException('sensitive-link-and-credentials');
+        });
+        $this->assertFalse($result);
+    }
+
+    public function test_production_failover_cannot_include_log_mailer(): void
+    {
+        $this->app['env'] = 'production';
+        config(['mail.default' => 'failover']);
+        $called = false;
+        $result = app(\App\Services\EmailDelivery::class)->attempt(function () use (&$called) { $called = true; });
+        $this->assertFalse($result);
+        $this->assertFalse($called);
+    }
+
     public function test_church_access_is_scoped_by_membership_and_role(): void
     {
         $first = User::factory()->create(); $second = User::factory()->create();

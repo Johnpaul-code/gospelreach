@@ -38,4 +38,4 @@ npm run dev
 
 Vite proxies `/api` to the local Laravel server. For a separate backend, set `VITE_API_BASE_URL` in `frontend/.env.local` to its HTTPS API URL and configure the backend's `FRONTEND_ORIGINS` to exact comma-separated browser origins; restart both servers after environment changes. Run `npm run build` and `npm run lint`.
 
-CI uses MySQL, checks migration rollback/reapply and exercises the Vite proxy against a live Laravel API. See [security review](security-review.md) before considering any public release. Redis and a queue worker are needed for later background-processing features.
+CI uses MySQL, checks migration rollback/reapply, exercises the Vite proxy against a live Laravel API, and runs Chromium account flows against a disposable Mailpit inbox. See [security review](security-review.md) before considering any public release. Redis and a queue worker are needed for later background-processing features.
