@@ -102,7 +102,14 @@ class ContentRecoveryTest extends TestCase
         Storage::fake('local'); [$church, $owner] = $this->setupWorkspace(); $url = '/api/churches/'.$church->id.'/content'; $token = $this->token($owner);
         $this->withToken($token)->postJson($url, $this->payload(['files' => [$this->video()]]))->assertCreated()->assertJsonPath('format', 'Video');
         $bytes = file_get_contents(base_path('tests/Fixtures/one-frame.mp4'));
-        $this->withToken($token)->postJson($url, $this->payload(['files' => [UploadedFile::fake()->createWithContent('truncated.mp4', substr($bytes, 0, 32))]]))->assertUnprocessable();
+        $truncated = UploadedFile::fake()->createWithContent('truncated.mp4', substr($bytes, 0, 32));
+        try {
+            app(\App\Services\VideoInspector::class)->validate($truncated);
+            $this->fail('Structural inspection accepted a truncated MP4.');
+        } catch (\Illuminate\Validation\ValidationException $error) {
+            $this->assertArrayHasKey('files', $error->errors());
+        }
+        $this->withToken($token)->postJson($url, $this->payload(['files' => [$truncated]]))->assertUnprocessable();
         $this->withToken($token)->postJson($url, $this->payload(['files' => [UploadedFile::fake()->createWithContent('misleading.mp4', 'not a video')]]))->assertUnprocessable();
         config(['content.ffprobe' => '/no-such-gospelreach-ffprobe']);
         $this->withToken($token)->postJson($url, $this->payload(['files' => [$this->video()]]))->assertStatus(503);

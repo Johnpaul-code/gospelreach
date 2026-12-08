@@ -157,7 +157,7 @@ test('register, verify, update profile, log out, recover, reset and log in', asy
   await page.getByRole('button', {name:'Log in'}).click()
   await expect(page.getByText('Welcome, Updated User.')).toBeVisible()
   await page.getByRole('link', { name: 'Content', exact: true }).click()
-  await expect(page.getByText('Updated content')).toBeVisible()
+  await expect(page.getByText('Updated content').first()).toBeVisible()
 })
 
 
