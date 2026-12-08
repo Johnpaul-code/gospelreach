@@ -33,7 +33,7 @@ class AuthController extends Controller
             return $user;
         });
         $sent = app(EmailDelivery::class)->attempt(fn () => $user->sendEmailVerificationNotification());
-        return response()->json($this->payload($user) + ['verification_email_sent' => $sent], 201);
+        return response()->json($this->payload($user) + ['verification_email_queued' => $sent], 201);
     }
 
     public function login(Request $request)

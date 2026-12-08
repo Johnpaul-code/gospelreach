@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Jobs\SendAccountEmail;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -17,6 +18,16 @@ class User extends Authenticatable implements MustVerifyEmail
     public function churches(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
     {
         return $this->belongsToMany(Church::class)->withPivot('role')->withTimestamps();
+    }
+
+    public function sendEmailVerificationNotification(): void
+    {
+        SendAccountEmail::dispatch($this->id, $this->email, 'verification');
+    }
+
+    public function sendPasswordResetNotification($token): void
+    {
+        SendAccountEmail::dispatch($this->id, $this->email, 'reset', $token);
     }
 
     /**

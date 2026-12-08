@@ -34,7 +34,7 @@ class AccountController extends Controller
                 return response()->json(['message' => 'Verification email could not be sent. Please try again later.'], 503);
             }
         }
-        return response()->json(['message' => 'If verification is needed, an email has been sent.']);
+        return response()->json(['message' => 'If verification is needed, an email has been queued.']);
     }
 
     public function forgot(Request $request)
@@ -86,7 +86,7 @@ class AccountController extends Controller
         });
         $emailSent = ! $emailChanged || app(EmailDelivery::class)->attempt(fn () => $user->sendEmailVerificationNotification());
         if ($emailChanged || $passwordChanged) {
-            return response()->json(['message' => 'Account updated. Please log in again.', 'reauthenticate' => true, 'verification_email_sent' => $emailSent]);
+            return response()->json(['message' => 'Account updated. Please log in again.', 'reauthenticate' => true, 'verification_email_queued' => $emailSent]);
         }
         return response()->json($auth->account($user));
     }

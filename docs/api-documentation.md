@@ -2,14 +2,14 @@
 
 All endpoints accept JSON and return JSON, except the signed email-verification link, which redirects to the frontend. Authentication uses `Authorization: Bearer <token>`. Tokens expire after one day; only their hashes are stored. Rate limits apply to authentication and email endpoints. Validation failures return 422.
 
-- `POST /api/register`: `name`, `email`, `password`, `password_confirmation`, `church_name`, `country`, `terms`. Creates the user, church and owner membership atomically, attempts verification delivery, and returns user, memberships, token and `verification_email_sent` (false if delivery failed).
+- `POST /api/register`: `name`, `email`, `password`, `password_confirmation`, `church_name`, `country`, `terms`. Creates the user, church and owner membership atomically, attempts verification delivery, and returns user, memberships, token and `verification_email_queued` (false if enqueue failed; true does not guarantee delivery).
 - `POST /api/login`: `email`, `password`; returns user, memberships and token.
 - `GET /api/me`: authenticated account and memberships, including email verification state.
 - `POST /api/logout`: authenticated; revokes the current token.
-- `POST /api/email/verification-notification`: authenticated; resend when unverified. The temporary signed email link verifies the matching current email address and redirects to `/email-verified` on the configured frontend.
+- `POST /api/email/verification-notification`: authenticated; enqueue a resend when unverified. The temporary signed email link verifies the matching current email address and redirects to `/email-verified` on the configured frontend.
 - `POST /api/forgot-password`: `email`; returns the same response for existing and missing accounts. Subject to request and broker throttles.
 - `POST /api/reset-password`: `email`, `token`, `password`, `password_confirmation`. A successful reset revokes all access tokens and consumes the reset token. Profile password or email changes also invalidate outstanding reset tokens.
-- `PATCH /api/profile`: authenticated; `current_password` required, plus optional `name`, `email`, `password`, `password_confirmation`. Email change clears verification and attempts a new link; `verification_email_sent` reports failure; email or password changes revoke all tokens and require login again.
+- `PATCH /api/profile`: authenticated; `current_password` required, plus optional `name`, `email`, `password`, `password_confirmation`. Email change clears verification and attempts a new link; `verification_email_queued` reports failure; email or password changes revoke all tokens and require login again.
 - `GET /api/churches/{id}`: authenticated and email-verified; resolves only a church belonging to the requester (404 for non-members).
 - `PATCH /api/churches/{id}`: same membership check; only owner or admin may change `name` and `country` (403 for other members).
 

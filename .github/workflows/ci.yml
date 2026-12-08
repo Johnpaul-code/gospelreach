@@ -95,11 +95,13 @@ jobs:
           set -euo pipefail
           npm ci --prefix ../frontend
           php artisan migrate:fresh --force
-          MAIL_MAILER=smtp MAIL_HOST=127.0.0.1 MAIL_PORT=1025 MAIL_SCHEME=smtp php artisan serve --host=127.0.0.1 --port=8000 > "$RUNNER_TEMP/api.log" 2>&1 &
+          MAIL_MAILER=smtp MAIL_HOST=127.0.0.1 MAIL_PORT=1025 MAIL_SCHEME=smtp QUEUE_CONNECTION=database php artisan queue:work --sleep=1 --tries=3 --timeout=30 > "$RUNNER_TEMP/queue.log" 2>&1 &
+          queue_pid=$!
+          MAIL_MAILER=smtp MAIL_HOST=127.0.0.1 MAIL_PORT=1025 MAIL_SCHEME=smtp QUEUE_CONNECTION=database php artisan serve --host=127.0.0.1 --port=8000 > "$RUNNER_TEMP/api.log" 2>&1 &
           api_pid=$!
           npm --prefix ../frontend run dev -- --host 127.0.0.1 > "$RUNNER_TEMP/vite.log" 2>&1 &
           vite_pid=$!
-          trap 'kill "$api_pid" "$vite_pid" 2>/dev/null || true' EXIT
+          trap 'kill "$api_pid" "$vite_pid" "$queue_pid" 2>/dev/null || true' EXIT
           for i in {1..30}; do
             if curl -fsS http://127.0.0.1:5173/ >/dev/null && curl -fsS http://127.0.0.1:8000/up >/dev/null; then break; fi
             sleep 1

@@ -106,7 +106,7 @@ class AccountSecurityTest extends TestCase
         $delivery = \Mockery::mock(\App\Services\EmailDelivery::class);
         $delivery->shouldReceive('attempt')->once()->andReturn(false);
         $this->app->instance(\App\Services\EmailDelivery::class, $delivery);
-        $this->postJson('/api/register', ['name'=>'Grace', 'email'=>'fail@example.com', 'password'=>'password123', 'password_confirmation'=>'password123', 'church_name'=>'Grace Church', 'country'=>'Nigeria', 'terms'=>true])->assertCreated()->assertJsonPath('verification_email_sent', false);
+        $this->postJson('/api/register', ['name'=>'Grace', 'email'=>'fail@example.com', 'password'=>'password123', 'password_confirmation'=>'password123', 'church_name'=>'Grace Church', 'country'=>'Nigeria', 'terms'=>true])->assertCreated()->assertJsonPath('verification_email_queued', false);
         $this->assertDatabaseHas('users', ['email'=>'fail@example.com']);
     }
 
