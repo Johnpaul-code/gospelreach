@@ -27,6 +27,10 @@ class AuthenticationTest extends TestCase
         $this->postJson('/api/login', ['email' => $user->email, 'password' => 'wrong'])->assertUnprocessable();
         $token = $this->postJson('/api/login', ['email' => $user->email, 'password' => 'password123'])->assertOk()->json('token');
         $this->withToken($token)->postJson('/api/logout')->assertNoContent();
+        [$id] = explode('|', $token, 2);
+        $this->assertDatabaseMissing('personal_access_tokens', ['id' => $id]);
+        // Laravel caches guards between requests within a single feature test.
+        app('auth')->forgetGuards();
         $this->withToken($token)->getJson('/api/me')->assertUnauthorized();
     }
 

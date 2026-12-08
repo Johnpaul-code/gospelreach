@@ -51,6 +51,7 @@ jobs:
           php-version: '8.2'
           extensions: mbstring, pdo_mysql
           tools: composer:v2
+      - run: cp .env.example .env
       - run: composer install --no-interaction --prefer-dist
       - name: Run Laravel tests
         shell: bash
