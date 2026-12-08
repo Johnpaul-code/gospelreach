@@ -20,7 +20,7 @@ cd backend
 cp .env.example .env
 # Set DB_HOST, DB_PORT, DB_DATABASE, DB_USERNAME and DB_PASSWORD in .env.
 # Set APP_URL to the actual backend origin and FRONTEND_URL to the frontend origin.
-composer install
+composer install # installs the versions recorded in composer.lock
 php artisan key:generate
 php artisan migrate
 php artisan serve
