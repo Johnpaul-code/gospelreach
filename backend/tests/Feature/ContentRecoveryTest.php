@@ -82,6 +82,21 @@ class ContentRecoveryTest extends TestCase
         $this->withToken($otherToken)->get($b.'/'.$post['id'].'/media/'.$post['media'][0]['id'])->assertNotFound();
     }
 
+    public function test_purge_never_removes_a_file_referenced_by_another_church(): void
+    {
+        Storage::fake('local'); [$a, $owner] = $this->setupWorkspace(); [$b, $otherOwner] = $this->setupWorkspace();
+        $urlA = '/api/churches/'.$a->id.'/content'; $urlB = '/api/churches/'.$b->id.'/content';
+        $aToken = $this->token($owner); $postA = $this->withToken($aToken)->postJson($urlA, $this->payload(['files' => [$this->image()]]))->assertCreated()->json();
+        $bToken = $this->token($otherOwner); $postB = $this->withToken($bToken)->postJson($urlB, $this->payload())->assertCreated()->json();
+        $original = MediaAsset::findOrFail($postA['media'][0]['id']);
+        $shared = MediaAsset::create(['content_post_id' => $postB['id'], 'path' => $original->path, 'mime' => $original->mime, 'size' => $original->size]);
+        app('auth')->forgetGuards(); $this->withToken($aToken)->deleteJson($urlA.'/'.$postA['id'])->assertNoContent();
+        $this->travel(30)->days(); $this->artisan('content:cleanup')->assertExitCode(0);
+        $this->assertDatabaseMissing('content_posts', ['id' => $postA['id']]); $this->assertDatabaseHas('media_assets', ['id' => $shared->id]);
+        Storage::disk('local')->assertExists($shared->path);
+        app('auth')->forgetGuards(); $this->withToken($bToken)->get($urlB.'/'.$postB['id'].'/media/'.$shared->id)->assertOk();
+    }
+
     public function test_video_structure_rejects_truncated_misleading_and_missing_tools(): void
     {
         Storage::fake('local'); [$church, $owner] = $this->setupWorkspace(); $url = '/api/churches/'.$church->id.'/content'; $token = $this->token($owner);

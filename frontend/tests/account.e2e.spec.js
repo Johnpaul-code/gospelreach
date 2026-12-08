@@ -65,7 +65,7 @@ test('register, verify, update profile, log out, recover, reset and log in', asy
   const boundary = Buffer.alloc(100 * 1024 * 1024)
   readFileSync('../backend/tests/Fixtures/one-frame.mp4').copy(boundary)
   const contentUrl = `${base}/api/churches/${verifiedAccount.churches[0].id}/content`
-  const authHeaders = { Authorization: `Bearer ${registrationData.token}` }
+  const authHeaders = { Authorization: `Bearer ${registrationData.token}`, Accept: 'application/json' }
   const atLimit = await request.post(contentUrl, { headers: authHeaders, timeout: 120000, multipart: { title: 'Boundary video', category_id: '1', 'files[]': { name: 'boundary.mp4', mimeType: 'video/mp4', buffer: boundary } } })
   expect(atLimit.status(), '100 MiB upload').toBe(201)
   const aboveLimit = await request.post(contentUrl, { headers: authHeaders, timeout: 120000, multipart: { title: 'Oversized video', category_id: '1', 'files[]': { name: 'oversized.mp4', mimeType: 'video/mp4', buffer: Buffer.concat([boundary, Buffer.from([0])]) } } })
