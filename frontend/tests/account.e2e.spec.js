@@ -22,6 +22,39 @@ async function linkFromMailbox(request, subject, path, recipient = email) {
   return link
 }
 
+async function verifyContentNavigation(page, mobile) {
+  const errors = []
+  const failedRequests = []
+  const badResponses = []
+  const onError = error => errors.push(error.message)
+  const onFailure = request => { if (new URL(request.url()).pathname.startsWith('/api/')) failedRequests.push(`${request.method()} ${new URL(request.url()).pathname}`) }
+  const onResponse = response => { if (new URL(response.url()).pathname.startsWith('/api/') && response.status() >= 400) badResponses.push(`${response.status()} ${new URL(response.url()).pathname}`) }
+  page.on('pageerror', onError); page.on('requestfailed', onFailure); page.on('response', onResponse)
+  const open = async () => { if (mobile) await page.getByRole('button', { name: 'Open navigation' }).click() }
+  const content = () => page.getByRole('navigation', { name: 'Workspace navigation' }).getByRole('link', { name: 'Content', exact: true })
+  await open()
+  await expect(content()).toHaveAttribute('href', '/dashboard/content')
+  await content().click()
+  await expect(page).toHaveURL(/\/dashboard\/content$/)
+  await expect(page.getByRole('heading', { name: 'Content library' })).toBeVisible()
+  await expect(page.getByText('The service is temporarily unavailable.', { exact: false })).toHaveCount(0)
+  await open()
+  await page.getByRole('link', { name: 'Overview', exact: true }).click()
+  await expect(page).toHaveURL(/\/dashboard$/)
+  await page.goto(`${base}/dashboard/content`)
+  await expect(page.getByRole('heading', { name: 'Content library' })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Content library' })).toBeVisible()
+  await open()
+  await page.getByRole('link', { name: 'Overview', exact: true }).click()
+  await expect(page).toHaveURL(/\/dashboard$/)
+  await expect(page.getByRole('heading', { name: /Welcome,/ })).toBeVisible()
+  page.off('pageerror', onError); page.off('requestfailed', onFailure); page.off('response', onResponse)
+  expect(errors, 'JavaScript page errors while navigating').toEqual([])
+  expect(failedRequests, 'failed API requests while navigating').toEqual([])
+  expect(badResponses, 'API error responses while navigating').toEqual([])
+}
+
 test('register, verify, update profile, log out, recover, reset and log in', async ({ page, request }, testInfo) => {
   test.setTimeout(180000)
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -53,6 +86,8 @@ test('register, verify, update profile, log out, recover, reset and log in', asy
   await expect(page.getByRole('heading', { name: 'Verify your email' })).toBeVisible()
   await expect(page.getByText('Verify your email to access your church workspace.')).toBeVisible()
   await expect(page.getByRole('navigation', { name: 'Workspace navigation' })).toHaveCount(0)
+  await page.goto(`${base}/dashboard/content`)
+  await expect(page.getByRole('heading', { name: 'Verify your email' })).toBeVisible()
   await page.getByRole('button', { name: 'I’ve verified my email' }).click()
   await expect(page.getByText('Your email is not verified yet. Please follow the link in your inbox.')).toBeVisible()
   const verify = await linkFromMailbox(request, 'Verify Email Address', '/api/email/verify/')
@@ -72,6 +107,8 @@ test('register, verify, update profile, log out, recover, reset and log in', asy
   expect(aboveLimit.status(), '100 MiB plus one byte').toBe(422)
   await page.getByRole('link', {name:'Workspace'}).click()
   await expect(page.getByRole('heading', { name: 'Welcome to GospelReach, Browser User.' })).toBeVisible()
+  await page.goto(`${base}/dashboard/content`)
+  await expect(page).toHaveURL(/\/onboarding$/)
   await page.screenshot({ path: testInfo.outputPath('stage3-onboarding-desktop.png'), fullPage: true })
   await page.getByRole('button', { name: 'Set up your church' }).click()
   await page.screenshot({ path: testInfo.outputPath('stage3-onboarding-form-desktop.png'), fullPage: true })
@@ -92,6 +129,7 @@ test('register, verify, update profile, log out, recover, reset and log in', asy
   await page.screenshot({ path: testInfo.outputPath('stage3-dashboard-desktop.png'), fullPage: true })
   await page.reload()
   await expect(page.getByText('Welcome, Browser User.')).toBeVisible()
+  await verifyContentNavigation(page, false)
   await page.getByRole('link', { name: 'Create Post' }).click()
   await page.getByLabel('Title', { exact: true }).fill('Browser content')
   await page.getByLabel('Caption').fill('A real draft')
@@ -239,6 +277,7 @@ test('mobile registration persists selected country and sends verification email
   expect(await page.evaluate(() => document.querySelector('#workspace-sidebar').contains(document.activeElement))).toBe(false)
   await page.reload()
   await expect(page.getByText('Welcome, Mobile Browser User.')).toBeVisible()
+  await verifyContentNavigation(page, true)
   await page.getByRole('link', { name: 'Create Post' }).click()
   await page.getByLabel('Title', { exact: true }).fill('Mobile content')
   await page.getByLabel('Category').selectOption({ label: 'Event' })
