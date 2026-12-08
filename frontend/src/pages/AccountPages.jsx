@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { request } from '../services/api'
 
@@ -15,7 +15,8 @@ export function ForgotPassword({ Header }) {
   return <Shell Header={Header} title="Reset your password"><p className="mt-2 text-sm text-slate-500">Enter your email and we’ll send a reset link if an account exists.</p><form onSubmit={submit} className="mt-6 space-y-4"><Input label="Email" type="email" value={email} onChange={e => setEmail(e.target.value)} autoComplete="email"/><button className={button} disabled={busy}>Send reset link</button></form><Notice error={error} message={message}/><Link to="/login" className="mt-5 inline-block text-sm text-indigo-600">Back to login</Link></Shell>
 }
 export function ResetPassword({ Header }) {
-  const [params] = useState(() => { const query = new URLSearchParams(window.location.search); const result = {token:query.get('token') || '', email:query.get('email') || ''}; window.history.replaceState(null, '', window.location.pathname); return result })
+  const [params] = useState(() => { const query = new URLSearchParams(window.location.search); return {token:query.get('token') || '', email:query.get('email') || ''} })
+  useEffect(() => { window.history.replaceState(null, '', window.location.pathname) }, [])
   const [password, setPassword] = useState(''); const [confirmation, setConfirmation] = useState(''); const [error, setError] = useState(''); const [message, setMessage] = useState(''); const [busy, setBusy] = useState(false)
   async function submit(e) { e.preventDefault(); setBusy(true); setError(''); try { const data = await request('/reset-password', {method:'POST', body:{...params, password, password_confirmation:confirmation}}); setMessage(data.message); setPassword(''); setConfirmation('') } catch(err) { setError(err.message) } finally { setBusy(false) } }
   return <Shell Header={Header} title="Choose a new password">{!params.token || !params.email ? <p className="mt-4 text-sm text-red-700">This reset link is incomplete. Request another link.</p> : <form onSubmit={submit} className="mt-6 space-y-4"><Input label="New password" type="password" value={password} onChange={e => setPassword(e.target.value)} autoComplete="new-password"/><Input label="Confirm password" type="password" value={confirmation} onChange={e => setConfirmation(e.target.value)} autoComplete="new-password"/><button className={button} disabled={busy || !!message}>Reset password</button></form>}<Notice error={error} message={message}/><Link to="/login" className="mt-5 inline-block text-sm text-indigo-600">Back to login</Link></Shell>

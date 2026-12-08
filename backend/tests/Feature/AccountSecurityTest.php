@@ -9,7 +9,6 @@ use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
-use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\URL;
 use Tests\TestCase;
 
@@ -22,10 +21,13 @@ class AccountSecurityTest extends TestCase
         Notification::fake();
         $response = $this->postJson('/api/register', ['name'=>'Grace', 'email'=>'Grace@example.com', 'password'=>'password123', 'password_confirmation'=>'password123', 'church_name'=>'Grace Church', 'country'=>'Nigeria', 'terms'=>true])->assertCreated();
         $user = User::where('email', 'grace@example.com')->firstOrFail();
-        Notification::assertSentTo($user, VerifyEmail::class);
+        $url = null;
+        Notification::assertSentTo($user, VerifyEmail::class, function ($notification) use ($user, &$url) {
+            $url = $notification->toMail($user)->actionUrl;
+            return true;
+        });
         $church = $user->churches()->firstOrFail();
         $this->withToken($response->json('token'))->getJson('/api/churches/'.$church->id)->assertForbidden();
-        $url = URL::temporarySignedRoute('verification.verify', now()->addMinutes(20), ['id'=>$user->id, 'hash'=>sha1($user->email)]);
         $this->get($url.'&tampered=1')->assertForbidden();
         $this->assertNull($user->fresh()->email_verified_at);
         $expired = URL::temporarySignedRoute('verification.verify', now()->subMinute(), ['id'=>$user->id, 'hash'=>sha1($user->email)]);
@@ -46,8 +48,11 @@ class AccountSecurityTest extends TestCase
         app('auth')->forgetGuards();
         $known = $this->postJson('/api/forgot-password', ['email'=>$user->email])->assertOk()->json('message');
         $this->postJson('/api/forgot-password', ['email'=>'missing@example.com'])->assertOk()->assertJsonPath('message', $known);
-        Notification::assertSentTo($user, ResetPassword::class);
-        $token = Password::broker()->createToken($user);
+        $token = null;
+        Notification::assertSentTo($user, ResetPassword::class, function ($notification) use ($user, &$token) {
+            $token = $notification->token;
+            return str_starts_with($notification->toMail($user)->actionUrl, config('app.frontend_url').'/reset-password?');
+        });
         $this->postJson('/api/reset-password', ['email'=>$user->email, 'token'=>'invalid', 'password'=>'newpassword123', 'password_confirmation'=>'newpassword123'])->assertUnprocessable();
         $this->postJson('/api/reset-password', ['email'=>$user->email, 'token'=>$token, 'password'=>'newpassword123', 'password_confirmation'=>'newpassword123'])->assertOk();
         $this->assertTrue(Hash::check('newpassword123', $user->fresh()->password));
@@ -71,6 +76,18 @@ class AccountSecurityTest extends TestCase
         Notification::assertSentTo($user, VerifyEmail::class);
         app('auth')->forgetGuards();
         $this->withToken($token)->getJson('/api/me')->assertUnauthorized();
+    }
+
+    public function test_password_change_revokes_every_token_and_requires_confirmation(): void
+    {
+        $user = User::factory()->create(['password' => 'password123']);
+        $first = $user->createToken('one')->plainTextToken;
+        $user->createToken('two');
+        $this->withToken($first)->patchJson('/api/profile', ['current_password'=>'password123', 'password'=>'newpassword123', 'password_confirmation'=>'mismatch'])->assertUnprocessable();
+        $this->assertSame(2, $user->tokens()->count());
+        $this->withToken($first)->patchJson('/api/profile', ['current_password'=>'password123', 'password'=>'newpassword123', 'password_confirmation'=>'newpassword123'])->assertOk()->assertJsonPath('reauthenticate', true);
+        $this->assertTrue(Hash::check('newpassword123', $user->fresh()->password));
+        $this->assertSame(0, $user->tokens()->count());
     }
 
     public function test_church_access_is_scoped_by_membership_and_role(): void

@@ -4,7 +4,7 @@ GospelReach is a monorepo with an independently deployable React/Vite frontend a
 
 ## PRD development phases
 
-1. **Foundation:** repository, frontend/backend setup, MySQL and environments, authentication, multi-tenancy, migrations and API communication. In progress: the scaffold and initial registration/login code exist, and the initial MySQL CI tests pass; email verification, password reset, profile management, full tenant authorization and security review remain.
+1. **Foundation:** repository, frontend/backend setup, MySQL and environments, authentication, multi-tenancy, migrations and API communication. In progress: registration, verification, recovery, profile management, current workspace authorization, migrations and API communication are implemented. See the security review for production blockers and scope limitations.
 2. **UI and dashboard:** public website, login and registration UX, onboarding, dashboard, sidebar and responsive design system. Some initial UI exists but is incomplete.
 3. **Content management:** library, creation and editing, media uploads, drafts and categories.
 4. **Community discovery:** directory, search, filters, details, saved communities and submissions.
