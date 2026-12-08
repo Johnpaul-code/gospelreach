@@ -92,6 +92,7 @@ test('register, verify, update profile, log out, recover, reset and log in', asy
   await expect(page.getByRole('heading', { name: 'Browser content' })).toBeVisible()
   await page.reload()
   await expect(page.getByText('A real draft')).toBeVisible()
+  await expect(page.getByAltText('Post attachment')).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('stage4-content-desktop.png'), fullPage: true })
   await page.getByRole('link', { name: 'Edit', exact: true }).click()
   await page.getByLabel('Title', { exact: true }).fill('Updated content')
