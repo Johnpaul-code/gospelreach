@@ -90,7 +90,7 @@ test('register, verify, update profile, log out, recover, reset and log in', asy
   await page.getByRole('button', { name: 'Save draft' }).click()
   await expect(page.getByRole('heading', { name: 'Browser content' })).toBeVisible()
   await page.reload()
-  await expect(page.getByText('A real draft')).toBeVisible()
+  await expect(page.getByText('A real draft'), `After reload URL: ${page.url()}, body: ${await page.locator('body').innerText()}`).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('stage4-content-desktop.png'), fullPage: true })
   await page.getByRole('link', { name: 'Edit', exact: true }).click()
   await page.getByLabel('Title', { exact: true }).fill('Updated content')
