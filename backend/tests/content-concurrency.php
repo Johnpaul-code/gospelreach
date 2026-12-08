@@ -7,6 +7,21 @@ $app = require __DIR__.'/../bootstrap/app.php';
 
 if (($argv[1] ?? '') === 'worker') {
     $spec = json_decode(file_get_contents($argv[2]), true, 512, JSON_THROW_ON_ERROR);
+    if ($spec['kind'] === 'held-edit') {
+        $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+        \Illuminate\Support\Facades\DB::transaction(function () use ($spec) {
+            $post = \App\Models\ContentPost::whereKey($spec['id'])->lockForUpdate()->firstOrFail();
+            $post->title = 'Committed title'; $post->caption = 'Committed caption'; $post->category_id = 2; $post->version++; $post->save();
+            $tag = \App\Models\ContentTag::firstOrCreate(['church_id' => $post->church_id, 'name' => 'new-tag']);
+            $post->tags()->sync([$tag->id]);
+            $asset = $post->media()->firstOrFail(); $asset->pending_delete = true; $asset->save();
+            $post->media()->create(['path' => $spec['newPath'], 'mime' => 'image/png', 'size' => $spec['size']]);
+            file_put_contents($spec['ready'], 'ready');
+            $deadline = microtime(true) + 30;
+            while (! file_exists($spec['release'])) { if (microtime(true) > $deadline) throw new RuntimeException('Release barrier timed out'); usleep(50000); }
+        });
+        echo json_encode(['status' => 0]); exit(0);
+    }
     if ($spec['kind'] === 'cleanup') {
         $kernel = $app->make(\Illuminate\Contracts\Console\Kernel::class);
         $status = $kernel->call('content:cleanup');
@@ -63,7 +78,7 @@ function spawn(array $spec): Process {
 function editSpec(ContentPost $post, array $data, bool $image = false): array {
     global $token, $church, $png;
     return ['kind' => 'edit', 'url' => '/api/churches/'.$church->id.'/content/'.$post->id, 'token' => $token,
-        'data' => array_merge(['title' => 'Edited', 'category_id' => 1], $data), 'image' => $image ? $png : null];
+        'data' => array_merge(['title' => 'Edited', 'category_id' => 1, 'version' => (int) ($post->version ?? 1)], $data), 'image' => $image ? $png : null];
 }
 function waitForLocks(int $count, array $workers): void {
     $deadline = microtime(true) + 20;
@@ -86,6 +101,34 @@ function results(array $workers): array {
     sort($results); return $results;
 }
 try {
+    // An independent writer commits a new complete state while the duplicate API waits.
+    $post = postWithMedia(1); $old = $post->media()->firstOrFail();
+    $oldTag = \App\Models\ContentTag::firstOrCreate(['church_id' => $church->id, 'name' => 'old-tag']);
+    $post->tags()->sync([$oldTag->id]);
+    $newPath = 'content-media/'.bin2hex(random_bytes(20)).'.png'; Storage::disk('local')->put($newPath, file_get_contents($png).'new-content');
+    $ready = $dir.'/edit-ready'; $release = $dir.'/edit-release';
+    $writer = spawn(['kind' => 'held-edit', 'id' => $post->id, 'newPath' => $newPath, 'size' => filesize($png), 'ready' => $ready, 'release' => $release]);
+    $deadline = microtime(true) + 20;
+    while (! file_exists($ready)) { check($writer->isRunning() && microtime(true) < $deadline, 'Writer did not reach barrier: '.$writer->getErrorOutput()); usleep(50000); }
+    $dup = spawn(['kind' => 'duplicate', 'url' => '/api/churches/'.$church->id.'/content/'.$post->id.'/duplicate', 'token' => $token, 'data' => []]);
+    waitForLocks(1, [$dup]); file_put_contents($release, 'release');
+    check(results([$writer]) === [0] && results([$dup]) === [201], 'Duplicate/edit race failed');
+    $body = json_decode(json_decode($dup->getOutput(), true)['body'], true);
+    check($body['title'] === 'Committed title' && $body['caption'] === 'Committed caption' && $body['category_id'] === 2, 'Duplicate copied stale fields');
+    check(count($body['tags']) === 1 && $body['tags'][0]['name'] === 'new-tag', 'Duplicate copied stale tags');
+    check(count($body['media']) === 1 && $body['media'][0]['id'] !== $old->id, 'Duplicate media is inconsistent');
+    $duplicateAsset = \App\Models\MediaAsset::findOrFail($body['media'][0]['id']);
+    check(Storage::disk('local')->exists($duplicateAsset->path) && Storage::disk('local')->get($duplicateAsset->path) === Storage::disk('local')->get($newPath), 'Duplicate media bytes are inconsistent');
+
+    // Two forms with the same version cannot both save, even on different fields.
+    $post = postWithMedia(0);
+    DB::beginTransaction(); ContentPost::whereKey($post->id)->lockForUpdate()->firstOrFail();
+    $workers = [spawn(editSpec($post, ['title' => 'First', 'caption' => 'First caption'])), spawn(editSpec($post, ['title' => 'Second', 'caption' => 'Second caption']))];
+    waitForLocks(2, $workers); DB::commit();
+    check(results($workers) === [200, 409], 'Competing edits must detect a stale version.');
+    $post = $post->fresh();
+    check((int) $post->version === 2 && in_array([$post->title, $post->caption], [['First', 'First caption'], ['Second', 'Second caption']], true), 'Competing edits left an inconsistent state.');
+
     // Hold the lock while a request begins; Trash wins before the request acquires it.
     $post = postWithMedia(1); $asset = $post->media()->firstOrFail();
     DB::beginTransaction(); $locked = ContentPost::whereKey($post->id)->lockForUpdate()->firstOrFail();
@@ -127,7 +170,7 @@ try {
     $post = postWithMedia(9);
     DB::beginTransaction(); ContentPost::whereKey($post->id)->lockForUpdate()->firstOrFail();
     $workers = [spawn(editSpec($post, [], true)), spawn(editSpec($post, [], true))]; waitForLocks(2, $workers); DB::commit();
-    check(results($workers) === [200, 422], 'Concurrent additions must not exceed ten images.');
+    check(results($workers) === [200, 409], 'Concurrent additions must not exceed ten images.');
     check($post->fresh()->media()->count() === 10 && $post->fresh()->format === 'Image', 'Incorrect final attachment state after additions.');
 
     $video = base_path('tests/Fixtures/one-frame.mp4');
@@ -135,7 +178,7 @@ try {
     DB::beginTransaction(); ContentPost::whereKey($post->id)->lockForUpdate()->firstOrFail();
     $videoSpec = editSpec($post, []); $videoSpec['video'] = $video;
     $workers = [spawn(editSpec($post, [], true)), spawn($videoSpec)]; waitForLocks(2, $workers); DB::commit();
-    check(results($workers) === [200, 422], 'Concurrent image and video must not create mixed media.');
+    check(results($workers) === [200, 409], 'Concurrent image and video must not create mixed media.');
     $asset = $post->fresh()->media()->firstOrFail();
     check($post->fresh()->media()->count() === 1 && $post->fresh()->format === (str_starts_with($asset->mime, 'image/') ? 'Image' : 'Video'), 'Incorrect format after mixed-media race.');
 
@@ -143,13 +186,13 @@ try {
     DB::beginTransaction(); ContentPost::whereKey($post->id)->lockForUpdate()->firstOrFail();
     $videoSpec = editSpec($post, []); $videoSpec['video'] = $video;
     $workers = [spawn($videoSpec), spawn($videoSpec)]; waitForLocks(2, $workers); DB::commit();
-    check(results($workers) === [200, 422], 'Concurrent video additions must not create multiple videos.');
+    check(results($workers) === [200, 409], 'Concurrent video additions must not create multiple videos.');
     check($post->fresh()->media()->count() === 1 && $post->fresh()->format === 'Video', 'Incorrect final video state.');
 
     $post = postWithMedia(1); $old = $post->media()->firstOrFail();
     DB::beginTransaction(); ContentPost::whereKey($post->id)->lockForUpdate()->firstOrFail();
     $workers = [spawn(editSpec($post, ['remove_media' => [$old->id]], true)), spawn(editSpec($post, ['remove_media' => [$old->id]], true))]; waitForLocks(2, $workers); DB::commit();
-    check(results($workers) === [200, 422], 'Concurrent replacement must reject the stale attachment.');
+    check(results($workers) === [200, 409], 'Concurrent replacement must reject the stale version.');
     check($post->fresh()->media()->count() === 1 && $post->fresh()->format === 'Image', 'Incorrect final attachment state after replacements.');
     check(Storage::disk('local')->exists($post->fresh()->media()->firstOrFail()->path), 'Replacement attachment is missing.');
 

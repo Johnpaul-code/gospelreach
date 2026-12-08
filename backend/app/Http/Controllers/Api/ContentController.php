@@ -56,6 +56,7 @@ class ContentController extends Controller
         $workspace = $this->workspace($request, $church);
         if ($content) abort_unless(app(ContentPostPolicy::class)->edit($request->user(), $this->post($workspace, $content), $workspace->pivot->role), 403);
         $data = $request->validate([
+            'version' => $content ? 'required|integer|min:1' : 'prohibited',
             'title' => 'required|string|max:255', 'caption' => 'nullable|string', 'category_id' => 'required|exists:content_categories,id',
             'tags' => 'nullable|array', 'tags.*' => 'string|max:255', 'remove_media' => 'nullable|array',
             'remove_media.*' => 'integer|distinct', 'files' => 'nullable|array|max:10', 'files.*' => 'file|max:102400',
@@ -76,7 +77,10 @@ class ContentController extends Controller
                 $workspace = $this->workspace($request, $church);
                 // A locking read excludes soft-deleted posts and sees the latest committed row.
                 $post = $content ? ContentPost::where('church_id', $workspace->id)->whereKey($content)->lockForUpdate()->firstOrFail() : new ContentPost();
-                if ($content) abort_unless(app(ContentPostPolicy::class)->edit($request->user(), $post, $workspace->pivot->role), 403);
+                if ($content) {
+                    abort_unless(app(ContentPostPolicy::class)->edit($request->user(), $post, $workspace->pivot->role), 403);
+                    if ((int) $data['version'] !== (int) $post->version) abort(409, 'This post has changed. Reload it before trying again.');
+                }
                 // Locking reads are essential here: MySQL's default repeatable-read snapshot can otherwise be stale.
                 $existing = $content ? $post->media()->lockForUpdate()->get() : collect();
                 if ($remove->diff($existing->pluck('id'))->isNotEmpty()) throw ValidationException::withMessages(['remove_media' => 'The attachment has changed or no longer exists. Reload and try again.']);
@@ -88,7 +92,8 @@ class ContentController extends Controller
                     if (! $path) throw new \RuntimeException('Media storage failed.');
                     $created[] = ['path' => $path, 'mime' => $file->getMimeType(), 'size' => $file->getSize()];
                 }
-                if (! $content) { $post->church_id = $workspace->id; $post->author_id = $request->user()->id; $post->status = 'draft'; }
+                if (! $content) { $post->church_id = $workspace->id; $post->author_id = $request->user()->id; $post->status = 'draft'; $post->version = 1; }
+                else { $post->version++; }
                 $post->title = $data['title']; $post->caption = $data['caption'] ?? null; $post->category_id = $data['category_id'];
                 $post->format = count($kinds) ? ($kinds[0] === 'image' ? 'Image' : 'Video') : 'Text'; $post->save();
                 $post->media()->whereIn('id', $remove)->update(['pending_delete' => true]);
@@ -115,8 +120,9 @@ class ContentController extends Controller
                 $post = ContentPost::where('church_id', $workspace->id)->whereKey($content)->lockForUpdate()->firstOrFail();
                 abort_unless(app(ContentPostPolicy::class)->duplicate($request->user(), $post, $workspace->pivot->role), 403);
                 $media = $post->media()->lockForUpdate()->get();
-                $copy = $post->replicate(); $copy->author_id = $request->user()->id; $copy->status = 'draft'; $copy->save();
-                $copy->tags()->sync($post->tags()->pluck('content_tags.id')->all());
+                $tagIds = DB::table('content_post_tag')->where('content_post_id', $post->id)->lockForUpdate()->pluck('content_tag_id');
+                $copy = $post->replicate(); $copy->version = 1; $copy->author_id = $request->user()->id; $copy->status = 'draft'; $copy->save();
+                $copy->tags()->sync($tagIds->all());
                 foreach ($media as $asset) {
                     $path = 'content-media/'.bin2hex(random_bytes(20));
                     if (! Storage::disk('local')->copy($asset->path, $path)) throw new \RuntimeException('Media copy failed.');
@@ -135,7 +141,7 @@ class ContentController extends Controller
             $post = ContentPost::where('church_id', $workspace->id)->whereKey($content)->lockForUpdate()->firstOrFail();
             abort_unless(app(ContentPostPolicy::class)->manage($workspace->pivot->role), 403);
             if ($action === 'archive' && $post->status !== 'draft' || $action === 'restore' && $post->status !== 'archived') return response()->json(['message' => 'Invalid status transition.'], 422);
-            $post->status = $action === 'archive' ? 'archived' : 'draft'; $post->save(); return $this->result($post);
+            $post->status = $action === 'archive' ? 'archived' : 'draft'; $post->version++; $post->save(); return $this->result($post);
         });
     }
     public function delete(Request $request, string $church, string $content)
@@ -144,7 +150,7 @@ class ContentController extends Controller
             $workspace = $this->workspace($request, $church);
             $post = ContentPost::where('church_id', $workspace->id)->whereKey($content)->lockForUpdate()->firstOrFail();
             abort_unless(app(ContentPostPolicy::class)->manage($workspace->pivot->role), 403);
-            $post->delete(); return response()->noContent();
+            $post->version++; $post->save(); $post->delete(); return response()->noContent();
         });
     }
     public function restoreTrash(Request $request, string $church, string $content)
@@ -154,7 +160,7 @@ class ContentController extends Controller
             abort_unless(app(ContentPostPolicy::class)->manage($workspace->pivot->role), 403);
             $post = ContentPost::onlyTrashed()->where('church_id', $workspace->id)->whereKey($content)->lockForUpdate()->firstOrFail();
             if ($post->deleted_at->lte(now()->subDays(30))) return response()->json(['message' => 'The recovery period has expired.'], 410);
-            $post->restore(); return response()->json($this->result($post));
+            $post->version++; $post->restore(); return response()->json($this->result($post));
         });
     }
     public function media(Request $request, string $church, string $content, string $media)

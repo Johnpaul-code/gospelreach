@@ -179,6 +179,7 @@ export function ContentPage({ session }) {
     setBusy(true);
     setError("");
     const body = new FormData();
+    if (id) body.append("version", String(post.version));
     body.append("title", form.title);
     body.append("caption", form.caption);
     body.append("category_id", form.category_id);
@@ -204,7 +205,7 @@ export function ContentPage({ session }) {
           : null,
       });
     } catch (err) {
-      setError(err.message);
+      setError(err.status === 409 ? "This post has changed since you opened it. Reload the page before trying again; your unsaved changes will be lost." : err.message);
     } finally {
       setBusy(false);
     }

@@ -59,14 +59,14 @@ class ContentRecoveryTest extends TestCase
         $copy = $this->withToken($token)->postJson($url.'/'.$post['id'].'/duplicate')->assertCreated()->json();
         $copyPath = MediaAsset::findOrFail($copy['media'][0]['id'])->path;
         $this->assertNotEquals($firstPath, $copyPath); Storage::disk('local')->assertExists($copyPath);
-        $this->withToken($token)->postJson($url.'/'.$post['id'], $this->payload(['remove_media' => [$first]]))->assertOk()->assertJsonPath('format', 'Image')->assertJsonCount(1, 'media');
+        $this->withToken($token)->postJson($url.'/'.$post['id'], $this->payload(['version' => 1, 'remove_media' => [$first]]))->assertOk()->assertJsonPath('format', 'Image')->assertJsonCount(1, 'media');
         Storage::disk('local')->assertMissing($firstPath); Storage::disk('local')->assertExists($copyPath);
-        $this->withToken($token)->postJson($url.'/'.$post['id'], $this->payload(['files' => [$this->video()]]))->assertUnprocessable();
-        $this->withToken($token)->postJson($url.'/'.$post['id'], $this->payload(['remove_media' => [$second], 'files' => [$this->video()]]))->assertOk()->assertJsonPath('format', 'Video');
+        $this->withToken($token)->postJson($url.'/'.$post['id'], $this->payload(['version' => 2, 'files' => [$this->video()]]))->assertUnprocessable();
+        $this->withToken($token)->postJson($url.'/'.$post['id'], $this->payload(['version' => 2, 'remove_media' => [$second], 'files' => [$this->video()]]))->assertOk()->assertJsonPath('format', 'Video');
         $videoId = ContentPost::findOrFail($post['id'])->media()->firstOrFail()->id;
-        $this->withToken($token)->postJson($url.'/'.$post['id'], $this->payload(['remove_media' => [$videoId], 'files' => [$this->image()]]))->assertOk()->assertJsonPath('format', 'Image');
+        $this->withToken($token)->postJson($url.'/'.$post['id'], $this->payload(['version' => 3, 'remove_media' => [$videoId], 'files' => [$this->image()]]))->assertOk()->assertJsonPath('format', 'Image');
         $imageId = ContentPost::findOrFail($post['id'])->media()->firstOrFail()->id;
-        $this->withToken($token)->postJson($url.'/'.$post['id'], $this->payload(['remove_media' => [$imageId]]))->assertOk()->assertJsonPath('format', 'Text');
+        $this->withToken($token)->postJson($url.'/'.$post['id'], $this->payload(['version' => 4, 'remove_media' => [$imageId]]))->assertOk()->assertJsonPath('format', 'Text');
     }
 
     public function test_cross_church_media_and_deleted_restore_are_denied(): void
@@ -138,7 +138,7 @@ class ContentRecoveryTest extends TestCase
         $mock = \Mockery::mock(\Illuminate\Filesystem\FilesystemAdapter::class); $mock->shouldReceive('delete')->once()->andReturn(false);
         Storage::shouldReceive('disk')->with('local')->once()->andReturn($mock);
         \Illuminate\Support\Facades\Log::shouldReceive('error')->once();
-        $this->withToken($token)->postJson($url.'/'.$post['id'], $this->payload(['remove_media' => [$asset->id]]))->assertOk()->assertJsonPath('media_cleanup_pending', true)->assertJsonCount(0, 'media');
+        $this->withToken($token)->postJson($url.'/'.$post['id'], $this->payload(['version' => 1, 'remove_media' => [$asset->id]]))->assertOk()->assertJsonPath('media_cleanup_pending', true)->assertJsonCount(0, 'media');
         $this->assertDatabaseHas('media_assets', ['id' => $asset->id, 'pending_delete' => true]);
         Storage::swap($manager); Storage::set('local', $disk);
         $this->assertTrue(app(ContentMediaCleanup::class)->run());
