@@ -22,12 +22,21 @@ class User extends Authenticatable implements MustVerifyEmail
 
     public function sendEmailVerificationNotification(): void
     {
+        $this->ensureAccountMailIsQueued();
         SendAccountEmail::dispatch($this->id, $this->email, 'verification');
     }
 
     public function sendPasswordResetNotification($token): void
     {
+        $this->ensureAccountMailIsQueued();
         SendAccountEmail::dispatch($this->id, $this->email, 'reset', $token);
+    }
+
+    private function ensureAccountMailIsQueued(): void
+    {
+        if (app()->environment('production') && config('queue.default') === 'sync') {
+            throw new \RuntimeException('Production account mail requires a persistent queue.');
+        }
     }
 
     /**

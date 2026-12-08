@@ -48,6 +48,37 @@ class QueueAndAuthHardeningTest extends TestCase
         $job->handle($delivery);
     }
 
+    public function test_failed_encrypted_job_is_recorded_safely_and_can_be_retried(): void
+    {
+        config(['queue.default' => 'database', 'queue.failed.driver' => 'database-uuids']);
+        $user = User::factory()->unverified()->create(['email' => 'failed-mail@example.com']);
+        $delivery = \Mockery::mock(EmailDelivery::class);
+        $delivery->shouldReceive('attempt')->once()->andReturn(false);
+        $this->app->instance(EmailDelivery::class, $delivery);
+        $job = new SendAccountEmail($user->id, $user->email, 'verification');
+        $job->tries = 1;
+        dispatch($job);
+        $this->artisan('queue:work', ['--once' => true, '--tries' => 1, '--sleep' => 0]);
+        $failed = DB::table('failed_jobs')->first();
+        $this->assertNotNull($failed);
+        $this->assertStringNotContainsString($user->email, $failed->payload);
+        $this->assertStringNotContainsString($user->email, $failed->exception);
+        $this->assertStringContainsString('Account email delivery failed', $failed->exception);
+        $this->artisan('queue:retry', ['id' => [$failed->uuid]])->assertSuccessful();
+        $this->assertDatabaseCount('failed_jobs', 0);
+        $this->assertDatabaseCount('jobs', 1);
+    }
+
+    public function test_production_rejects_sync_account_mail_queue(): void
+    {
+        $user = User::factory()->unverified()->create();
+        $this->app['env'] = 'production';
+        config(['queue.default' => 'sync']);
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Production account mail requires a persistent queue.');
+        $user->sendEmailVerificationNotification();
+    }
+
     public function test_expired_and_missing_bearer_tokens_are_rejected(): void
     {
         $user = User::factory()->create();
