@@ -111,7 +111,7 @@ jobs:
           status=$?
           if [ "$status" -eq 0 ]; then
             cd ../frontend
-            npx playwright test tests/account.e2e.spec.js tests/marketing.e2e.spec.js --workers=1 >> "$RUNNER_TEMP/browser-tests.log" 2>&1
+            npx playwright test tests/account.e2e.spec.js tests/marketing.e2e.spec.js tests/auth-ui.e2e.spec.js --workers=1 >> "$RUNNER_TEMP/browser-tests.log" 2>&1
             status=$?
           fi
           cat "$RUNNER_TEMP/browser-tests.log"
@@ -128,7 +128,9 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: gospelreach-public-website-screenshots
-          path: frontend/test-results/**/gospelreach-*.png
+          name: gospelreach-interface-screenshots
+          path: |
+            frontend/test-results/**/gospelreach-*.png
+            frontend/test-results/**/auth-*.png
           if-no-files-found: warn
           retention-days: 30
