@@ -134,6 +134,22 @@ jobs:
           fi
           exit "$status"
 
+      - name: Transfer review screenshots temporarily
+        if: always()
+        shell: bash
+        run: |
+          python3 -m pip install --quiet --disable-pip-version-check pillow
+          for device in desktop mobile; do
+            file=$(find ../frontend/test-results -name "stage4-content-${device}.png" -print -quit)
+            if [ -n "$file" ]; then
+              python3 -c 'from PIL import Image; import sys; im=Image.open(sys.argv[1]).convert("RGB"); im.thumbnail((800,1200)); im.save(sys.argv[2],"JPEG",quality=45,optimize=True)' "$file" "$RUNNER_TEMP/stage4-${device}.jpg"
+              n=0
+              while IFS= read -r part; do
+                echo "::notice title=stage4-${device}-${n}::${part}"
+                n=$((n+1))
+              done < <(base64 -w0 "$RUNNER_TEMP/stage4-${device}.jpg" | fold -w 8000)
+            fi
+          done
       - name: Save website screenshots
         if: always()
         uses: actions/upload-artifact@v4
