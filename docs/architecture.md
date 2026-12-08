@@ -18,3 +18,9 @@ Each phase needs implementation and testing before the next is considered comple
 The current marketing page describes future functionality as planned; it does not demonstrate working content, publishing or analytics. Terms text, privacy policy, consent records, email delivery and account recovery must be addressed before public registration.
 
 Authentication design and the unimplemented Sanctum cookie migration are described in [authentication architecture](authentication-architecture.md).
+
+### Stage 3 workspace setup
+
+A verified church owner or administrator completes the church-information wizard. Name and country are required; description, location, website and a JPG/PNG/WebP logo (up to 2 MB) are optional. The verified, membership-scoped onboarding API persists these fields and a completion timestamp on the church; returning users see the dashboard once that timestamp exists. Existing churches have no timestamp after the migration and need an owner/admin to complete setup. Other members are told to contact an owner/admin. Logos are stored privately and can be retrieved only through a verified, membership-scoped API; durable private file storage and backups must be configured before production. The application currently selects the first authorized workspace; workspace switching is not implemented.
+
+Facebook Page connections, team invitations, community preferences and module-specific dashboard actions are deferred to their future stages. No activity or metrics are fabricated. Completing this initial church profile does not mean those later PRD onboarding capabilities have been completed.

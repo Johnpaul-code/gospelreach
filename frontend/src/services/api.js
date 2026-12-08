@@ -2,11 +2,12 @@ const base = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
 
 export async function request(path, { token, body, method = 'GET' } = {}) {
   let response
+  const multipart = body instanceof FormData
   try {
     response = await fetch(`${base}${path}`, {
       method,
-      headers: { Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-      ...(body ? { body: JSON.stringify(body) } : {}),
+      headers: { Accept: 'application/json', ...(body && !multipart ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      ...(body ? { body: multipart ? body : JSON.stringify(body) } : {}),
     })
   } catch {
     throw new Error('Cannot reach the service. Please check your connection and try again.')

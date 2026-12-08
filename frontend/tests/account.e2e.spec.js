@@ -6,11 +6,11 @@ const password = `Dummy-${randomUUID()}!`
 const newPassword = `Reset-${randomUUID()}!`
 const base = 'http://127.0.0.1:5173'
 
-async function linkFromMailbox(request, subject, path) {
+async function linkFromMailbox(request, subject, path, recipient = email) {
   let messageId
   await expect.poll(async () => {
     const data = await (await request.get('http://127.0.0.1:8025/api/v1/messages')).json()
-    const message = data.messages?.find(item => item.Subject.includes(subject) && item.To?.some(to => to.Address === email))
+    const message = data.messages?.find(item => item.Subject.includes(subject) && item.To?.some(to => to.Address === recipient))
     messageId = message?.ID
     return Boolean(messageId)
   }, { timeout: 15000 }).toBe(true)
@@ -21,7 +21,8 @@ async function linkFromMailbox(request, subject, path) {
   return link
 }
 
-test('register, verify, update profile, log out, recover, reset and log in', async ({ page, request }) => {
+test('register, verify, update profile, log out, recover, reset and log in', async ({ page, request }, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(`${base}/register`)
   await page.getByLabel('Full name').fill('Browser User')
   await page.getByLabel('Email', { exact: true }).fill(email)
@@ -50,7 +51,26 @@ test('register, verify, update profile, log out, recover, reset and log in', asy
   await page.goto(verify)
   await expect(page.getByRole('heading', {name:'Email verified'})).toBeVisible()
   await page.getByRole('link', {name:'Workspace'}).click()
+  await expect(page.getByRole('heading', { name: 'Welcome to GospelReach, Browser User.' })).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('stage3-onboarding-desktop.png'), fullPage: true })
+  await page.getByRole('button', { name: 'Set up your church' }).click()
+  await page.getByLabel('Church name').fill('')
+  await page.getByRole('button', { name: 'Review details' }).click()
+  await expect(page.getByText('Enter your church or ministry name.')).toBeVisible()
+  await page.getByLabel('Church name').fill('Browser Church')
+  await page.getByLabel('Location').fill('Ibadan')
+  await page.getByLabel('About your church').fill('A welcoming community.')
+  await page.getByLabel('Website').fill('https://example.org')
+  await page.getByRole('button', { name: 'Review details' }).click()
+  await page.getByRole('button', { name: 'Finish setup' }).click()
+  await expect(page.getByText('Church profile saved. Your workspace is ready.')).toBeVisible()
   await expect(page.getByText('Welcome, Browser User.')).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('stage3-dashboard-desktop.png'), fullPage: true })
+  await page.reload()
+  await expect(page.getByText('Welcome, Browser User.')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Overview' })).toBeVisible()
+  await page.getByRole('button', { name: 'Collapse sidebar' }).click()
+  await page.getByRole('button', { name: 'Expand sidebar' }).click()
   await expect(page.getByText('Verify your email to access your church workspace.')).toHaveCount(0)
   await page.getByRole('link', {name:'Manage profile'}).click()
   await expect(page.getByRole('heading', {name:'Your profile'})).toBeVisible()
@@ -81,7 +101,7 @@ test('register, verify, update profile, log out, recover, reset and log in', asy
 })
 
 
-test('mobile registration persists selected country and sends verification email', async ({ page, request }) => {
+test('mobile registration persists selected country and sends verification email', async ({ page, request }, testInfo) => {
   const mobileEmail = `mobile-${randomUUID()}@example.test`
   const mobilePassword = `Dummy-${randomUUID()}!`
   await page.setViewportSize({ width: 390, height: 844 })
@@ -105,6 +125,21 @@ test('mobile registration persists selected country and sends verification email
     const data = await (await request.get('http://127.0.0.1:8025/api/v1/messages')).json()
     return !!data.messages?.find(item => item.Subject.includes('Verify Email Address') && item.To?.some(to => to.Address === mobileEmail))
   }, { timeout: 15000 }).toBe(true)
+  const mobileVerify = await linkFromMailbox(request, 'Verify Email Address', '/api/email/verify/', mobileEmail)
+  await page.goto(mobileVerify)
+  await page.getByRole('link', { name: 'Workspace' }).click()
+  await expect(page.getByRole('heading', { name: 'Welcome to GospelReach, Mobile Browser User.' })).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('stage3-onboarding-mobile.png'), fullPage: true })
+  await page.getByRole('button', { name: 'Set up your church' }).click()
+  await page.getByRole('button', { name: 'Review details' }).click()
+  await page.getByRole('button', { name: 'Finish setup' }).click()
+  await expect(page.getByText('Church profile saved. Your workspace is ready.')).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('stage3-dashboard-mobile.png'), fullPage: true })
+  await page.getByRole('button', { name: 'Open navigation' }).click()
+  await expect(page.getByRole('navigation', { name: 'Workspace navigation' })).toBeVisible()
+  await page.getByRole('button', { name: 'Close navigation' }).click()
+  await page.reload()
+  await expect(page.getByText('Welcome, Mobile Browser User.')).toBeVisible()
   await page.goto(`${base}/register`)
   await page.getByLabel('Full name').fill('Mobile Browser User')
   await page.getByLabel('Email', { exact: true }).fill(mobileEmail)
@@ -118,4 +153,12 @@ test('mobile registration persists selected country and sends verification email
   await page.getByRole('button', { name: 'Create account' }).click()
   expect((await duplicate).status()).toBe(422)
   await expect(page.getByText('This email address is already registered. Try logging in instead.')).toBeVisible()
+})
+
+
+test('unauthenticated workspace routes redirect to login', async ({ page }) => {
+  await page.goto(`${base}/dashboard`)
+  await expect(page).toHaveURL(/\/login$/)
+  await page.goto(`${base}/onboarding`)
+  await expect(page).toHaveURL(/\/login$/)
 })

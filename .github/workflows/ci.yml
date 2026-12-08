@@ -137,5 +137,6 @@ jobs:
           path: |
             frontend/test-results/**/gospelreach-*.png
             frontend/test-results/**/auth-*.png
+            frontend/test-results/**/stage3-*.png
           if-no-files-found: warn
           retention-days: 30
