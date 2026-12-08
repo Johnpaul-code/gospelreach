@@ -66,8 +66,12 @@ class QueueAndAuthHardeningTest extends TestCase
     public function test_untrusted_origin_cannot_use_cors(): void
     {
         config(['cors.allowed_origins' => ['https://frontend.example.test']]);
-        $this->call('OPTIONS', '/api/me', server: ['HTTP_ORIGIN'=>'https://attacker.example.test', 'HTTP_ACCESS_CONTROL_REQUEST_METHOD'=>'GET'])
-            ->assertHeaderMissing('Access-Control-Allow-Origin');
+        $response = $this->call('OPTIONS', '/api/me', server: ['HTTP_ORIGIN'=>'https://attacker.example.test', 'HTTP_ACCESS_CONTROL_REQUEST_METHOD'=>'GET']);
+        // Some CORS implementations return the sole configured origin even to other origins.
+        // Browsers deny that response because it does not match the requesting origin.
+        $this->assertNotSame('https://attacker.example.test', $response->headers->get('Access-Control-Allow-Origin'));
+        $this->assertNotSame('*', $response->headers->get('Access-Control-Allow-Origin'));
+        $this->assertNotSame('true', $response->headers->get('Access-Control-Allow-Credentials'));
     }
 
     public function test_public_recovery_is_rate_limited(): void
