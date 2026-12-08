@@ -34,3 +34,42 @@ for (const [device, viewport] of Object.entries({ desktop: { width: 1440, height
     await expect(page).toHaveURL(/\/login$/)
   })
 }
+
+for (const [device, viewport] of Object.entries({ desktop: { width: 1440, height: 900 }, mobile: { width: 390, height: 844 } })) {
+  test(`${device}: review server opens actual dashboard and read-only onboarding`, async ({ page }, testInfo) => {
+    const apiRequests = []
+    page.on('request', request => { if (new URL(request.url()).pathname.startsWith('/api/')) apiRequests.push(request.method()) })
+    await page.setViewportSize(viewport)
+    await page.addInitScript(() => sessionStorage.setItem('gospelreach_session', 'fake-sentinel-not-a-token'))
+    await page.goto('http://127.0.0.1:5174/')
+    await expect(page.getByRole('heading', { name: 'Welcome, Demo User.' })).toBeVisible()
+    await expect(page.getByText('Read-only demo', { exact: false })).toBeVisible()
+    await expect(page.getByText('Recent activity')).toBeVisible()
+    if (device === 'mobile') {
+      await page.getByRole('button', { name: 'Open navigation' }).click()
+      await expect(page.getByRole('navigation', { name: 'Workspace navigation' })).toBeVisible()
+      await expect(page.getByLabel('Content — coming later')).toBeVisible()
+      await page.getByRole('button', { name: 'Close navigation' }).click()
+    } else {
+      await expect(page.getByRole('navigation', { name: 'Workspace navigation' })).toBeVisible()
+      await expect(page.getByLabel('Content — coming later')).toBeVisible()
+    }
+    await page.screenshot({ path: testInfo.outputPath(`preview-review-dashboard-${device}.png`), fullPage: true, animations: 'disabled' })
+    await page.getByRole('link', { name: 'Preview church onboarding' }).click()
+    await expect(page).toHaveURL(/\/preview-onboarding$/)
+    await expect(page.getByRole('heading', { name: 'Tell us about your church' })).toBeVisible()
+    await expect(page.getByText('Read-only onboarding preview', { exact: false })).toBeVisible()
+    await expect(page.getByLabel('Church name')).toHaveValue('Hope Community Church (Demo)')
+    await expect(page.getByLabel('Church name')).toBeDisabled()
+    await expect(page.getByRole('combobox', { name: 'Country' })).toBeDisabled()
+    await expect(page.getByLabel('Church logo')).toBeDisabled()
+    await expect(page.getByRole('button', { name: 'Review details' })).toBeDisabled()
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await page.screenshot({ path: testInfo.outputPath(`preview-onboarding-${device}.png`), fullPage: true, animations: 'disabled' })
+    expect(apiRequests).toEqual([])
+    expect(await page.evaluate(() => sessionStorage.getItem('gospelreach_session'))).toBe('fake-sentinel-not-a-token')
+    await page.getByRole('link', { name: 'Back to dashboard preview' }).click()
+    await expect(page.getByRole('heading', { name: 'Welcome, Demo User.' })).toBeVisible()
+    expect(apiRequests).toEqual([])
+  })
+}

@@ -128,12 +128,13 @@ function AuthenticatedApp() {
 // This branch is compiled out of every Vite build. It is not controlled
 // by a deploy-time flag, and never initializes the real session or API client.
 export default function App() {
-  if (__GOSPEL_REVIEW_DEV__ && window.location.pathname === "/preview-dashboard") {
+  const path = window.location.pathname;
+  if (__GOSPEL_REVIEW_DEV__ && (path === "/preview-dashboard" || path === "/preview-onboarding" || (__GOSPEL_REVIEW_ROOT__ && path === "/"))) {
     const demo = {
       user: { name: "Demo User", email_verified_at: "demo" },
-      churches: [{ name: "Hope Community Church (Demo)", country: "Example Country", pivot: { role: "Demo owner" } }],
+      churches: [{ name: "Hope Community Church (Demo)", country: "Ghana", location: "Example City", description: "A fictional ministry for visual review.", website: "https://example.org", pivot: { role: "owner" } }],
     };
-    return <BrowserRouter><Dashboard session={demo} preview /></BrowserRouter>;
+    return <BrowserRouter>{path === "/preview-onboarding" ? <Onboarding session={demo} preview /> : <Dashboard session={demo} preview />}</BrowserRouter>;
   }
   return <AuthenticatedApp />;
 }
