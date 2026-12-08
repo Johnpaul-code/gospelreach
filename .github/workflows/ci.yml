@@ -142,38 +142,3 @@ jobs:
             frontend/test-results/**/preview-dashboard-*.png
           if-no-files-found: warn
           retention-days: 30
-
-      - name: Prepare preview screenshots for review
-        if: always()
-        shell: bash
-        run: |
-          python3 -m pip install --user pillow --break-system-packages -q
-          python3 - <<'PY'
-          from pathlib import Path
-          from PIL import Image
-          for path in Path('../frontend/test-results').rglob('preview-dashboard-*.png'):
-              image = Image.open(path).convert('RGB')
-              if image.width > 900:
-                  image.thumbnail((900, 10000))
-              image.save('/tmp/' + path.stem + '.jpg', quality=28, optimize=True)
-          PY
-
-      - name: Transfer preview-dashboard-desktop
-        if: always()
-        shell: bash
-        run: |
-          if [ -f /tmp/preview-dashboard-desktop.jpg ]; then
-            base64 -w 0 /tmp/preview-dashboard-desktop.jpg | fold -w 3900 | while IFS= read -r chunk || [ -n "$chunk" ]; do
-              echo "::notice title=preview-dashboard-desktop::$chunk"
-            done
-          fi
-
-      - name: Transfer preview-dashboard-mobile
-        if: always()
-        shell: bash
-        run: |
-          if [ -f /tmp/preview-dashboard-mobile.jpg ]; then
-            base64 -w 0 /tmp/preview-dashboard-mobile.jpg | fold -w 3900 | while IFS= read -r chunk || [ -n "$chunk" ]; do
-              echo "::notice title=preview-dashboard-mobile::$chunk"
-            done
-          fi
