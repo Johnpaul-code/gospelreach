@@ -19,6 +19,9 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run build
+      - run: node tests/production-demo-check.mjs
+      - run: NODE_ENV=development npm run build -- --mode review
+      - run: node tests/production-demo-check.mjs
   backend:
     runs-on: ubuntu-latest
     services:
@@ -101,9 +104,11 @@ jobs:
           api_pid=$!
           npm --prefix ../frontend run dev -- --host 127.0.0.1 > "$RUNNER_TEMP/vite.log" 2>&1 &
           vite_pid=$!
-          trap 'kill "$api_pid" "$vite_pid" "$queue_pid" 2>/dev/null || true' EXIT
+          npm --prefix ../frontend run dev -- --mode review --host 127.0.0.1 --port 5174 --strictPort > "$RUNNER_TEMP/vite-review.log" 2>&1 &
+          review_pid=$!
+          trap 'kill "$api_pid" "$vite_pid" "$review_pid" "$queue_pid" 2>/dev/null || true' EXIT
           for i in {1..30}; do
-            if curl -fsS http://127.0.0.1:5173/ >/dev/null && curl -fsS http://127.0.0.1:8000/up >/dev/null; then break; fi
+            if curl -fsS http://127.0.0.1:5173/ >/dev/null && curl -fsS http://127.0.0.1:5174/ >/dev/null && curl -fsS http://127.0.0.1:8000/up >/dev/null; then break; fi
             sleep 1
           done
           set +e
@@ -111,7 +116,7 @@ jobs:
           status=$?
           if [ "$status" -eq 0 ]; then
             cd ../frontend
-            npx playwright test tests/account.e2e.spec.js tests/marketing.e2e.spec.js tests/auth-ui.e2e.spec.js --workers=1 >> "$RUNNER_TEMP/browser-tests.log" 2>&1
+            npx playwright test tests/account.e2e.spec.js tests/marketing.e2e.spec.js tests/auth-ui.e2e.spec.js tests/dashboard-preview.e2e.spec.js --workers=1 >> "$RUNNER_TEMP/browser-tests.log" 2>&1
             status=$?
           fi
           cat "$RUNNER_TEMP/browser-tests.log"
@@ -137,5 +142,9 @@ jobs:
           path: |
             frontend/test-results/**/gospelreach-*.png
             frontend/test-results/**/auth-*.png
+            frontend/test-results/**/stage3-*.png
+            frontend/test-results/**/preview-dashboard-*.png
+            frontend/test-results/**/preview-review-dashboard-*.png
+            frontend/test-results/**/preview-onboarding-*.png
           if-no-files-found: warn
           retention-days: 30

@@ -6,11 +6,11 @@ const password = `Dummy-${randomUUID()}!`
 const newPassword = `Reset-${randomUUID()}!`
 const base = 'http://127.0.0.1:5173'
 
-async function linkFromMailbox(request, subject, path) {
+async function linkFromMailbox(request, subject, path, recipient = email) {
   let messageId
   await expect.poll(async () => {
     const data = await (await request.get('http://127.0.0.1:8025/api/v1/messages')).json()
-    const message = data.messages?.find(item => item.Subject.includes(subject) && item.To?.some(to => to.Address === email))
+    const message = data.messages?.find(item => item.Subject.includes(subject) && item.To?.some(to => to.Address === recipient))
     messageId = message?.ID
     return Boolean(messageId)
   }, { timeout: 15000 }).toBe(true)
@@ -21,7 +21,8 @@ async function linkFromMailbox(request, subject, path) {
   return link
 }
 
-test('register, verify, update profile, log out, recover, reset and log in', async ({ page, request }) => {
+test('register, verify, update profile, log out, recover, reset and log in', async ({ page, request }, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(`${base}/register`)
   await page.getByLabel('Full name').fill('Browser User')
   await page.getByLabel('Email', { exact: true }).fill(email)
@@ -42,15 +43,46 @@ test('register, verify, update profile, log out, recover, reset and log in', asy
   expect(sent.country).toBe('Nigeria')
   expect(sent.terms).toBe(true)
   expect(Object.keys(sent).sort()).toEqual(['church_name', 'country', 'email', 'name', 'password', 'password_confirmation', 'terms'].sort())
-  expect((await result.json()).churches[0].country).toBe('Nigeria')
+  const registrationData = await result.json()
+  expect(registrationData.churches).toEqual([])
+  const meBeforeVerification = await request.get(`${base}/api/me`, { headers: { Authorization: `Bearer ${registrationData.token}` } })
+  expect((await meBeforeVerification.json()).churches).toEqual([])
   await expect(page.getByRole('status')).toContainText('Account created successfully.')
-  await expect(page.getByText('Welcome, Browser User.')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Verify your email' })).toBeVisible()
   await expect(page.getByText('Verify your email to access your church workspace.')).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Workspace navigation' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'I’ve verified my email' }).click()
+  await expect(page.getByText('Your email is not verified yet. Please follow the link in your inbox.')).toBeVisible()
   const verify = await linkFromMailbox(request, 'Verify Email Address', '/api/email/verify/')
   await page.goto(verify)
   await expect(page.getByRole('heading', {name:'Email verified'})).toBeVisible()
+  const meAfterVerification = await request.get(`${base}/api/me`, { headers: { Authorization: `Bearer ${registrationData.token}` } })
+  expect((await meAfterVerification.json()).churches[0].country).toBe('Nigeria')
   await page.getByRole('link', {name:'Workspace'}).click()
+  await expect(page.getByRole('heading', { name: 'Welcome to GospelReach, Browser User.' })).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('stage3-onboarding-desktop.png'), fullPage: true })
+  await page.getByRole('button', { name: 'Set up your church' }).click()
+  await page.screenshot({ path: testInfo.outputPath('stage3-onboarding-form-desktop.png'), fullPage: true })
+  await page.getByLabel('Church name').fill('')
+  await page.getByRole('button', { name: 'Review details' }).click()
+  await expect(page.getByText('Enter your church or ministry name.')).toBeVisible()
+  await page.getByLabel('Church name').fill('Browser Church')
+  await page.getByLabel('Location').fill('Ibadan')
+  await page.getByLabel('About your church').fill('A welcoming community.')
+  await page.getByLabel('Website').fill('https://example.org')
+  await page.getByRole('button', { name: 'Review details' }).click()
+  const saveResponse = page.waitForResponse(response => response.url().includes('/onboarding') && response.request().method() === 'POST')
+  await page.getByRole('button', { name: 'Finish setup' }).click()
+  expect((await saveResponse).status(), 'Onboarding save HTTP status').toBe(200)
+  await expect(page).toHaveURL(/\/dashboard$/)
+  await expect(page.getByText('Church profile saved. Your workspace is ready.')).toBeVisible()
   await expect(page.getByText('Welcome, Browser User.')).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('stage3-dashboard-desktop.png'), fullPage: true })
+  await page.reload()
+  await expect(page.getByText('Welcome, Browser User.')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Overview' })).toBeVisible()
+  await page.getByRole('button', { name: 'Collapse sidebar' }).click()
+  await page.getByRole('button', { name: 'Expand sidebar' }).click()
   await expect(page.getByText('Verify your email to access your church workspace.')).toHaveCount(0)
   await page.getByRole('link', {name:'Manage profile'}).click()
   await expect(page.getByRole('heading', {name:'Your profile'})).toBeVisible()
@@ -81,7 +113,8 @@ test('register, verify, update profile, log out, recover, reset and log in', asy
 })
 
 
-test('mobile registration persists selected country and sends verification email', async ({ page, request }) => {
+test('mobile registration persists selected country and sends verification email', async ({ page, request }, testInfo) => {
+  test.setTimeout(120000)
   const mobileEmail = `mobile-${randomUUID()}@example.test`
   const mobilePassword = `Dummy-${randomUUID()}!`
   await page.setViewportSize({ width: 390, height: 844 })
@@ -99,12 +132,56 @@ test('mobile registration persists selected country and sends verification email
   const response = await registration
   expect(response.status()).toBe(201)
   expect(response.request().postDataJSON().country).toBe('Ghana')
-  expect((await response.json()).churches[0].country).toBe('Ghana')
+  expect((await response.json()).churches).toEqual([])
   await expect(page.getByRole('status')).toContainText('Account created successfully.')
   await expect.poll(async () => {
     const data = await (await request.get('http://127.0.0.1:8025/api/v1/messages')).json()
     return !!data.messages?.find(item => item.Subject.includes('Verify Email Address') && item.To?.some(to => to.Address === mobileEmail))
   }, { timeout: 15000 }).toBe(true)
+  const mobileVerify = await linkFromMailbox(request, 'Verify Email Address', '/api/email/verify/', mobileEmail)
+  // The API deliberately rate-limits verification by IP; allow the prior flow's window to expire.
+  await expect.poll(async () => (await request.get(mobileVerify, { maxRedirects: 0 })).status(), { timeout: 75000, intervals: [5000] }).toBe(302)
+  await page.goto(`${base}/email-verified`)
+  await page.getByRole('link', { name: 'Go to workspace' }).click()
+  await expect(page.getByRole('heading', { name: 'Welcome to GospelReach, Mobile Browser User.' })).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('stage3-onboarding-mobile.png'), fullPage: true })
+  await page.getByRole('button', { name: 'Set up your church' }).click()
+  await page.screenshot({ path: testInfo.outputPath('stage3-onboarding-form-mobile.png'), fullPage: true })
+  await page.getByRole('button', { name: 'Review details' }).click()
+  const saveResponse = page.waitForResponse(response => response.url().includes('/onboarding') && response.request().method() === 'POST')
+  await page.getByRole('button', { name: 'Finish setup' }).click()
+  expect((await saveResponse).status(), 'Onboarding save HTTP status').toBe(200)
+  await expect(page).toHaveURL(/\/dashboard$/)
+  await expect(page.getByText('Church profile saved. Your workspace is ready.')).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath('stage3-dashboard-mobile.png'), fullPage: true })
+  const openMenu = page.locator('button[aria-controls="workspace-sidebar"]')
+  const sidebar = page.locator('#workspace-sidebar')
+  await expect(sidebar).toHaveAttribute('inert', '')
+  await expect(page.getByRole('navigation', { name: 'Workspace navigation' })).toHaveCount(0)
+  await sidebar.locator('a').first().evaluate(element => element.focus())
+  expect(await page.evaluate(() => document.querySelector('#workspace-sidebar').contains(document.activeElement))).toBe(false)
+  await openMenu.focus()
+  await page.keyboard.press('Enter')
+  await expect(openMenu).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.getByRole('dialog', { name: 'Workspace menu' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Close navigation' })).toBeFocused()
+  await page.keyboard.press('Tab')
+  expect(await page.evaluate(() => document.querySelector('#workspace-sidebar').contains(document.activeElement))).toBe(true)
+  const lastMenuLink = sidebar.getByRole('link', { name: 'User profile' })
+  const firstMenuLink = sidebar.locator('a').first()
+  await lastMenuLink.focus()
+  await page.keyboard.press('Tab')
+  await expect(firstMenuLink).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await expect(lastMenuLink).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(openMenu).toBeFocused()
+  await expect(openMenu).toHaveAttribute('aria-expanded', 'false')
+  await expect(sidebar).toHaveAttribute('inert', '')
+  await page.keyboard.press('Tab')
+  expect(await page.evaluate(() => document.querySelector('#workspace-sidebar').contains(document.activeElement))).toBe(false)
+  await page.reload()
+  await expect(page.getByText('Welcome, Mobile Browser User.')).toBeVisible()
   await page.goto(`${base}/register`)
   await page.getByLabel('Full name').fill('Mobile Browser User')
   await page.getByLabel('Email', { exact: true }).fill(mobileEmail)
@@ -118,4 +195,12 @@ test('mobile registration persists selected country and sends verification email
   await page.getByRole('button', { name: 'Create account' }).click()
   expect((await duplicate).status()).toBe(422)
   await expect(page.getByText('This email address is already registered. Try logging in instead.')).toBeVisible()
+})
+
+
+test('unauthenticated workspace routes redirect to login', async ({ page }) => {
+  await page.goto(`${base}/dashboard`)
+  await expect(page).toHaveURL(/\/login$/)
+  await page.goto(`${base}/onboarding`)
+  await expect(page).toHaveURL(/\/login$/)
 })

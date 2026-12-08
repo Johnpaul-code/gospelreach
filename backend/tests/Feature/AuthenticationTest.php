@@ -15,9 +15,9 @@ class AuthenticationTest extends TestCase
         $response = $this->postJson('/api/register', [
             'name' => 'Grace', 'email' => 'grace@example.com', 'password' => 'password123',
             'password_confirmation' => 'password123', 'church_name' => 'Grace Church', 'country' => 'Nigeria', 'terms' => true,
-        ])->assertCreated()->assertJsonPath('churches.0.name', 'Grace Church')->assertJsonPath('churches.0.pivot.role', 'owner');
+        ])->assertCreated()->assertJsonCount(0, 'churches');
         $this->assertDatabaseHas('church_user', ['role' => 'owner']);
-        $this->withToken($response->json('token'))->getJson('/api/me')->assertOk()->assertJsonCount(1, 'churches');
+        $this->withToken($response->json('token'))->getJson('/api/me')->assertOk()->assertJsonCount(0, 'churches');
     }
 
     public function test_registration_rejects_duplicate_email_and_missing_country_and_saves_selected_country(): void
@@ -32,7 +32,7 @@ class AuthenticationTest extends TestCase
         $this->assertDatabaseMissing('users', ['email' => $payload['email']]);
         $this->postJson('/api/register', $payload)->assertCreated()
             ->assertJsonPath('user.name', 'Test Owner')->assertJsonPath('user.email', $payload['email'])
-            ->assertJsonPath('churches.0.name', 'Test Church')->assertJsonPath('churches.0.country', 'Ghana');
+            ->assertJsonCount(0, 'churches');
         $this->assertDatabaseHas('users', ['email' => $payload['email'], 'name' => 'Test Owner']);
         $this->assertDatabaseHas('churches', ['name' => 'Test Church', 'country' => 'Ghana']);
         $this->postJson('/api/register', $payload)->assertUnprocessable()->assertJsonValidationErrors(['email']);
@@ -58,6 +58,7 @@ class AuthenticationTest extends TestCase
     {
         $first = $this->postJson('/api/register', ['name'=>'A', 'email'=>'a@example.com', 'password'=>'password123', 'password_confirmation'=>'password123', 'church_name'=>'A Church', 'country'=>'Nigeria', 'terms'=>true])->assertCreated();
         $this->postJson('/api/register', ['name'=>'B', 'email'=>'b@example.com', 'password'=>'password123', 'password_confirmation'=>'password123', 'church_name'=>'B Church', 'country'=>'Nigeria', 'terms'=>true])->assertCreated();
+        User::where('email', 'a@example.com')->firstOrFail()->markEmailAsVerified();
         $this->withToken($first->json('token'))->getJson('/api/me')->assertOk()->assertJsonCount(1, 'churches')->assertJsonMissing(['name'=>'B Church']);
     }
 }

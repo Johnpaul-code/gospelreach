@@ -7,10 +7,11 @@ async function api(path, options = {}) {
 }
 const registration = await api('/register', { method: 'POST', body: JSON.stringify({name:'Smoke Test', email:'smoke@example.com', password:'password123', password_confirmation:'password123', church_name:'Smoke Church', country:'Nigeria', terms:true}) })
 assert.equal(registration.response.status, 201)
-assert.equal(registration.data.churches[0].name, 'Smoke Church')
+assert.deepEqual(registration.data.churches, [])
 const me = await api('/me', { headers: { Authorization: `Bearer ${registration.data.token}` } })
 assert.equal(me.response.status, 200)
 assert.equal(me.data.user.email, 'smoke@example.com')
-const blocked = await api(`/churches/${registration.data.churches[0].id}`, { headers: { Authorization: `Bearer ${registration.data.token}` } })
+assert.deepEqual(me.data.churches, [])
+const blocked = await api('/churches/1', { headers: { Authorization: `Bearer ${registration.data.token}` } })
 assert.equal(blocked.response.status, 403) // unverified users cannot access a private workspace
 console.log('Vite proxy → Laravel → MySQL registration and authenticated requests passed')

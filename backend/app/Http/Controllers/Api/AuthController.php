@@ -63,7 +63,9 @@ class AuthController extends Controller
     public function account(User $user): array
     {
         return ['user' => $user->only('id', 'name', 'email', 'email_verified_at'),
-            'churches' => $user->churches()->get(['churches.id', 'name', 'country'])];
+            'churches' => $user->hasVerifiedEmail()
+                ? $user->churches()->get(['churches.id', 'name', 'country', 'description', 'location', 'website', 'onboarding_completed_at'])
+                : []];
     }
 
     private function payload(User $user): array

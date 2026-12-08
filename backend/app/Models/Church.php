@@ -7,7 +7,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class Church extends Model
 {
-    protected $fillable = ['name', 'country'];
+    protected $fillable = ['name', 'country', 'description', 'location', 'website', 'logo_path', 'onboarding_completed_at'];
+
+    protected function casts(): array
+    {
+        return ['onboarding_completed_at' => 'datetime'];
+    }
 
     public function users(): BelongsToMany
     {
