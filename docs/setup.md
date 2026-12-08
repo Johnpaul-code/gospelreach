@@ -24,9 +24,10 @@ composer install # installs the versions recorded in composer.lock
 php artisan key:generate
 php artisan migrate
 php artisan serve
+# In a second terminal: php artisan queue:work --tries=3 --timeout=30
 ```
 
-Do not commit `.env` or credentials. The example uses `MAIL_MAILER=log` for development; find verification/reset links in `backend/storage/logs/laravel.log` and keep those logs private. Use an actual mail provider and verified sender for production; email delivery is not configured. The default test backend URL is `http://localhost:8000` and frontend URL is `http://localhost:5173`. Laravel's health check is at `/up`. Run tests with `php artisan test`.
+Do not commit `.env` or credentials. The example uses `MAIL_MAILER=log` for development; run the queue worker and find verification/reset links in `backend/storage/logs/laravel.log` and keep those logs private. Use an actual mail provider and verified sender for production; email delivery is not configured. The default test backend URL is `http://localhost:8000` and frontend URL is `http://localhost:5173`. Laravel's health check is at `/up`. Run tests with `php artisan test`.
 
 ## Frontend
 

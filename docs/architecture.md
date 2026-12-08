@@ -16,3 +16,5 @@ GospelReach is a monorepo with an independently deployable React/Vite frontend a
 Each phase needs implementation and testing before the next is considered complete. Facebook Group sharing must be assisted, never automated using unofficial APIs or browser automation. Prepared, opened, user-confirmed and externally verified statuses must remain distinct. Analytics must not fabricate engagement or reach. No Meta, AI, payment or mail credentials have been configured.
 
 The current marketing page describes future functionality as planned; it does not demonstrate working content, publishing or analytics. Terms text, privacy policy, consent records, email delivery and account recovery must be addressed before public registration.
+
+Authentication design and the unimplemented Sanctum cookie migration are described in [authentication architecture](authentication-architecture.md).

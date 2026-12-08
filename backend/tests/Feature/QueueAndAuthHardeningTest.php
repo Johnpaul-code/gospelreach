@@ -61,6 +61,11 @@ class QueueAndAuthHardeningTest extends TestCase
         config(['cors.allowed_origins' => ['https://frontend.example.test']]);
         $this->call('OPTIONS', '/api/me', server: ['HTTP_ORIGIN'=>'https://frontend.example.test', 'HTTP_ACCESS_CONTROL_REQUEST_METHOD'=>'GET'])
             ->assertHeader('Access-Control-Allow-Origin', 'https://frontend.example.test');
+    }
+
+    public function test_untrusted_origin_cannot_use_cors(): void
+    {
+        config(['cors.allowed_origins' => ['https://frontend.example.test']]);
         $this->call('OPTIONS', '/api/me', server: ['HTTP_ORIGIN'=>'https://attacker.example.test', 'HTTP_ACCESS_CONTROL_REQUEST_METHOD'=>'GET'])
             ->assertHeaderMissing('Access-Control-Allow-Origin');
     }
