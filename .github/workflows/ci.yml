@@ -20,6 +20,8 @@ jobs:
       - run: npm run lint
       - run: npm run build
       - run: node tests/production-demo-check.mjs
+      - run: NODE_ENV=development npm run build -- --mode development
+      - run: node tests/production-demo-check.mjs
   backend:
     runs-on: ubuntu-latest
     services:

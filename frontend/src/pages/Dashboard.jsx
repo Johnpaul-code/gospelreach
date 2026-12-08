@@ -11,7 +11,7 @@ const navigation = [
 ]
 
 export function Dashboard({ session, setSession, preview: requestedPreview = false }) {
-  const preview = import.meta.env.DEV && requestedPreview
+  const preview = __GOSPEL_REVIEW_DEV__ && requestedPreview
   const [collapsed, setCollapsed] = useState(false)
   const [mobileMenu, setMobileMenu] = useState(false)
   const [today] = useState(() => new Date())
