@@ -48,7 +48,12 @@ test('register, verify, update profile, log out, recover, reset and log in', asy
   await page.getByRole('link', {name:'Forgot password?'}).click()
   await page.getByLabel('Email').fill(email)
   await page.getByRole('button', {name:'Send reset link'}).click()
-  await expect(page.getByText('If an account exists, a reset link has been sent.')).toBeVisible()
+  try {
+    await expect(page.getByText('If an account exists, a reset link has been sent.')).toBeVisible()
+  } catch (error) {
+    console.log('Recovery screen:', await page.locator('main').innerText())
+    throw error
+  }
   const reset = await linkFromMailbox(request, 'Reset Password', '/reset-password?')
   await page.goto(reset)
   await page.getByLabel('New password').fill('newpassword123')

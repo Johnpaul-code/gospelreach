@@ -19,3 +19,13 @@ The CI smoke test exercises Vite's proxy, Laravel and MySQL with HTTP requests; 
 ### Additional release requirements
 
 Review token storage and XSS/CSRF strategy, add a suitable CSP, monitor and rate-limit abuse using a shared production cache, configure backups and alerting, and provide reviewed terms/privacy policy and durable consent records. Validate dependency vulnerabilities, production secrets, backend hosting, queue workers and Redis when needed. Recheck tenant authorization for each future resource and administrative operation. Vercel deployment, domain changes and production rollout have not been performed.
+
+### Email handling and privacy
+
+Production rejects `log` and `array` mail transports, including failover/round-robin configurations containing either. Configure a real transport and verified sender; don't send credentials in chat or store them in Git. Registration reports if the initial verification message could not be sent, and the user may retry. Recovery responses intentionally remain generic. Delivery is currently synchronous, not queued: production readiness requires monitoring and a carefully designed retry system that protects reset tokens in queue payloads and failed jobs.
+
+Configure the backend, reverse proxy, frontend hosting, observability tools and email provider to avoid recording verification/reset URL paths, query strings, message contents or credentials. Provider and infrastructure settings are external to this repository and have not been verified. Real mail delivery and logging behavior still require testing.
+
+### Authentication and legal readiness
+
+Sanctum HttpOnly cookie authentication has not yet been implemented; see `security-review.md` for same-site domain, CSRF and CORS prerequisites. The current `sessionStorage` bearer token carries XSS risk. Before public operation, have the privacy policy and terms reviewed and approved, implement durable versioned consent records, complete a production security review and validate all flows in real browsers on the intended HTTPS domains. Do not interpret these notes as legal approval or an independent security audit.
