@@ -23,13 +23,15 @@ async function linkFromMailbox(request, subject, path, recipient = email) {
 }
 
 async function verifyContentNavigation(page, mobile) {
+  await page.waitForLoadState('networkidle')
   const errors = []
   const failedRequests = []
   const badResponses = []
   const onError = error => errors.push(error.message)
+  const onConsole = message => { if (message.type() === 'error') errors.push(message.text()) }
   const onFailure = request => { if (new URL(request.url()).pathname.startsWith('/api/')) failedRequests.push(`${request.method()} ${new URL(request.url()).pathname}`) }
   const onResponse = response => { if (new URL(response.url()).pathname.startsWith('/api/') && response.status() >= 400) badResponses.push(`${response.status()} ${new URL(response.url()).pathname}`) }
-  page.on('pageerror', onError); page.on('requestfailed', onFailure); page.on('response', onResponse)
+  page.on('pageerror', onError); page.on('console', onConsole); page.on('requestfailed', onFailure); page.on('response', onResponse)
   const open = async () => { if (mobile) await page.getByRole('button', { name: 'Open navigation' }).click() }
   const content = () => page.getByRole('navigation', { name: 'Workspace navigation' }).getByRole('link', { name: 'Content', exact: true })
   await open()
@@ -37,19 +39,25 @@ async function verifyContentNavigation(page, mobile) {
   await content().click()
   await expect(page).toHaveURL(/\/dashboard\/content$/)
   await expect(page.getByRole('heading', { name: 'Content library' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Next', exact: true })).toBeVisible()
+  await page.waitForLoadState('networkidle')
   await expect(page.getByText('The service is temporarily unavailable.', { exact: false })).toHaveCount(0)
   await open()
   await page.getByRole('link', { name: 'Overview', exact: true }).click()
   await expect(page).toHaveURL(/\/dashboard$/)
   await page.goto(`${base}/dashboard/content`)
   await expect(page.getByRole('heading', { name: 'Content library' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Next', exact: true })).toBeVisible()
+  await page.waitForLoadState('networkidle')
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Content library' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Next', exact: true })).toBeVisible()
+  await page.waitForLoadState('networkidle')
   await open()
   await page.getByRole('link', { name: 'Overview', exact: true }).click()
   await expect(page).toHaveURL(/\/dashboard$/)
   await expect(page.getByRole('heading', { name: /Welcome,/ })).toBeVisible()
-  page.off('pageerror', onError); page.off('requestfailed', onFailure); page.off('response', onResponse)
+  page.off('pageerror', onError); page.off('console', onConsole); page.off('requestfailed', onFailure); page.off('response', onResponse)
   expect(errors, 'JavaScript page errors while navigating').toEqual([])
   expect(failedRequests, 'failed API requests while navigating').toEqual([])
   expect(badResponses, 'API error responses while navigating').toEqual([])
