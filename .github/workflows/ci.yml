@@ -64,6 +64,8 @@ jobs:
       - run: cp .env.example .env
       - run: composer validate --no-check-publish
       - run: composer install --no-interaction --prefer-dist
+      - name: Install video inspection tools
+        run: sudo apt-get update -qq && sudo apt-get install -y ffmpeg
       - name: Verify MySQL migration rollback and reapply
         run: |
           php artisan migrate:fresh --force
@@ -100,7 +102,7 @@ jobs:
           php artisan migrate:fresh --force
           MAIL_MAILER=smtp MAIL_HOST=127.0.0.1 MAIL_PORT=1025 MAIL_SCHEME=smtp QUEUE_CONNECTION=database php artisan queue:work --sleep=1 --tries=3 --timeout=30 > "$RUNNER_TEMP/queue.log" 2>&1 &
           queue_pid=$!
-          MAIL_MAILER=smtp MAIL_HOST=127.0.0.1 MAIL_PORT=1025 MAIL_SCHEME=smtp QUEUE_CONNECTION=database php -d upload_max_filesize=110M -d post_max_size=110M artisan serve --host=127.0.0.1 --port=8000 > "$RUNNER_TEMP/api.log" 2>&1 &
+          MAIL_MAILER=smtp MAIL_HOST=127.0.0.1 MAIL_PORT=1025 MAIL_SCHEME=smtp QUEUE_CONNECTION=database php -d upload_max_filesize=110M -d post_max_size=110M -S 127.0.0.1:8000 -t public public/index.php > "$RUNNER_TEMP/api.log" 2>&1 &
           api_pid=$!
           npm --prefix ../frontend run dev -- --host 127.0.0.1 > "$RUNNER_TEMP/vite.log" 2>&1 &
           vite_pid=$!

@@ -26,6 +26,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/churches/{church}/content/{content}', [ContentController::class, 'show']);
         Route::post('/churches/{church}/content/{content}', [ContentController::class, 'save']);
         Route::delete('/churches/{church}/content/{content}', [ContentController::class, 'delete']);
+        Route::post('/churches/{church}/content/{content}/trash-restore', [ContentController::class, 'restoreTrash']);
         Route::post('/churches/{church}/content/{content}/duplicate', [ContentController::class, 'duplicate']);
         Route::post('/churches/{church}/content/{content}/{action}', [ContentController::class, 'archive'])->whereIn('action', ['archive', 'restore']);
         Route::get('/churches/{church}/content/{content}/media/{media}', [ContentController::class, 'media']);

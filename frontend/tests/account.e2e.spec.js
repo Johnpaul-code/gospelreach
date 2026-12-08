@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 
 const email = `browser-${randomUUID()}@example.test`
 const password = `Dummy-${randomUUID()}!`
@@ -22,6 +23,7 @@ async function linkFromMailbox(request, subject, path, recipient = email) {
 }
 
 test('register, verify, update profile, log out, recover, reset and log in', async ({ page, request }, testInfo) => {
+  test.setTimeout(180000)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(`${base}/register`)
   await page.getByLabel('Full name').fill('Browser User')
@@ -57,7 +59,17 @@ test('register, verify, update profile, log out, recover, reset and log in', asy
   await page.goto(verify)
   await expect(page.getByRole('heading', {name:'Email verified'})).toBeVisible()
   const meAfterVerification = await request.get(`${base}/api/me`, { headers: { Authorization: `Bearer ${registrationData.token}` } })
-  expect((await meAfterVerification.json()).churches[0].country).toBe('Nigeria')
+  const verifiedAccount = await meAfterVerification.json()
+  expect(verifiedAccount.churches[0].country).toBe('Nigeria')
+  // Exercise the real PHP HTTP upload boundary, not just UploadedFile's fake size.
+  const boundary = Buffer.alloc(100 * 1024 * 1024)
+  readFileSync('../backend/tests/Fixtures/one-frame.mp4').copy(boundary)
+  const contentUrl = `${base}/api/churches/${verifiedAccount.churches[0].id}/content`
+  const authHeaders = { Authorization: `Bearer ${registrationData.token}` }
+  const atLimit = await request.post(contentUrl, { headers: authHeaders, timeout: 120000, multipart: { title: 'Boundary video', category_id: '1', 'files[]': { name: 'boundary.mp4', mimeType: 'video/mp4', buffer: boundary } } })
+  expect(atLimit.status(), '100 MiB upload').toBe(201)
+  const aboveLimit = await request.post(contentUrl, { headers: authHeaders, timeout: 120000, multipart: { title: 'Oversized video', category_id: '1', 'files[]': { name: 'oversized.mp4', mimeType: 'video/mp4', buffer: Buffer.concat([boundary, Buffer.from([0])]) } } })
+  expect(aboveLimit.status(), '100 MiB plus one byte').toBe(422)
   await page.getByRole('link', {name:'Workspace'}).click()
   await expect(page.getByRole('heading', { name: 'Welcome to GospelReach, Browser User.' })).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('stage3-onboarding-desktop.png'), fullPage: true })
@@ -107,6 +119,12 @@ test('register, verify, update profile, log out, recover, reset and log in', asy
   page.once('dialog', dialog => dialog.accept())
   await page.getByRole('button', { name: 'Delete' }).click()
   await expect(page.getByRole('heading', { name: 'Content library' })).toBeVisible()
+  await page.getByRole('button', { name: 'Trash', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Restore Updated content' })).toBeVisible()
+  await page.getByRole('button', { name: 'Restore Updated content' }).click()
+  await expect(page.getByText('Trash is empty.')).toBeVisible()
+  await page.getByRole('button', { name: 'All', exact: true }).click()
+  await expect(page.getByText('Updated content').first()).toBeVisible()
   await page.getByRole('link', { name: 'Overview' }).click()
   await expect(page.getByRole('link', { name: 'Overview' })).toBeVisible()
   await page.getByRole('button', { name: 'Collapse sidebar' }).click()
@@ -219,7 +237,12 @@ test('mobile registration persists selected country and sends verification email
   await expect(page).toHaveURL(/\/dashboard\/content\/\d+$/)
   await expect(page.getByRole('heading', { name: 'Mobile content' })).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('stage4-content-mobile.png'), fullPage: true })
-  await page.getByRole('link', { name: 'Back to library' }).click()
+  page.once('dialog', dialog => dialog.accept())
+  await page.getByRole('button', { name: 'Delete' }).click()
+  await page.getByRole('button', { name: 'Trash', exact: true }).click()
+  await page.getByRole('button', { name: 'Restore Mobile content' }).click()
+  await expect(page.getByText('Trash is empty.')).toBeVisible()
+  await page.getByRole('button', { name: 'All', exact: true }).click()
   await expect(page.getByText('Mobile content')).toBeVisible()
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await page.goto(`${base}/register`)
