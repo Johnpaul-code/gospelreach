@@ -1,22 +1,171 @@
-import { useEffect, useState } from 'react'
-import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
-import { LogOut } from 'lucide-react'
-import { Header, Home, FeaturesPage, HowPage, PricingPage, AboutPage, LegalPage } from './pages/Marketing'
-import { request } from './services/api'
-import { EmailVerified, ForgotPassword, Profile, ResetPassword, VerifyNotice } from './pages/AccountPages'
+import { useEffect, useState } from "react";
+import {
+  BrowserRouter,
+  Link,
+  Navigate,
+  Route,
+  Routes,
+  useNavigate,
+  useLocation,
+} from "react-router-dom";
+import { LogOut } from "lucide-react";
+import {
+  Header,
+  Home,
+  FeaturesPage,
+  HowPage,
+  PricingPage,
+  AboutPage,
+  LegalPage,
+} from "./pages/Marketing";
+import { request } from "./services/api";
+import { AuthForm } from "./pages/AuthForm";
+import {
+  EmailVerified,
+  ForgotPassword,
+  Profile,
+  ResetPassword,
+  VerifyNotice,
+} from "./pages/AccountPages";
 
-const inputClass = 'mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100'
-function Auth({ register, onAuth }) {
-  const navigate = useNavigate(); const location = useLocation(); const [values, setValues] = useState({}); const [error, setError] = useState(''); const [busy, setBusy] = useState(false); const [show, setShow] = useState(false)
-  const fields = register ? [['name','Full name','text'],['email','Email','email'],['church_name','Church name','text'],['country','Country','text'],['password','Password','password'],['password_confirmation','Confirm password','password']] : [['email','Email','email'],['password','Password','password']]
-  async function submit(e) { e.preventDefault(); setError(''); setBusy(true); try { const data = await request(register ? '/register' : '/login', {method:'POST',body:values}); onAuth(data); navigate('/dashboard') } catch (err) { setError(err.message) } finally { setBusy(false) } }
-  return <><Header/><main className="mx-auto max-w-md px-5 py-14"><div className="rounded-2xl border border-slate-200 bg-white p-7 shadow-sm"><h1 className="text-2xl font-semibold tracking-tight">{register ? 'Create your workspace' : 'Welcome back'}</h1><p className="mt-2 text-sm text-slate-500">{register ? 'Start with your church and account details.' : 'Log in to your GospelReach workspace.'}</p>{location.state?.notice && <p role="status" className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{location.state.notice}</p>}<form onSubmit={submit} className="mt-6 space-y-4">{fields.map(([name,label,type]) => <label className="block text-sm font-medium" key={name}>{label}<input className={inputClass} required type={type === 'password' && show ? 'text' : type} minLength={type === 'password' ? 8 : undefined} autoComplete={name === 'password' ? (register ? 'new-password' : 'current-password') : name === 'password_confirmation' ? 'new-password' : undefined} value={values[name] || ''} onChange={e => setValues({...values, [name]:e.target.value})}/></label>)}<label className="flex items-center gap-2 text-sm text-slate-600"><input type="checkbox" checked={show} onChange={e => setShow(e.target.checked)}/> Show passwords</label>{register && <label className="flex items-start gap-2 text-sm text-slate-600"><input className="mt-1" type="checkbox" required checked={!!values.terms} onChange={e => setValues({...values, terms:e.target.checked})}/> I accept the terms of service.</label>}{error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}<button disabled={busy} className="w-full rounded-lg bg-indigo-600 px-4 py-3 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50">{busy ? 'Please wait…' : register ? 'Create account' : 'Log in'}</button></form><p className="mt-5 text-sm text-slate-500">{register ? 'Already have an account? ' : 'New to GospelReach? '}<Link className="font-semibold text-indigo-600" to={register ? '/login' : '/register'}>{register ? 'Log in' : 'Get started'}</Link></p>{!register && <Link to="/forgot-password" className="mt-4 inline-block text-sm text-indigo-600">Forgot password?</Link>}</div></main></>
+function Dashboard({ session, setSession }) {
+  const navigate = useNavigate();
+  const location = useLocation();
+  async function logout() {
+    try {
+      await request("/logout", { method: "POST", token: session.token });
+    } catch {
+      /* Clear the local session even if the server is unavailable. */
+    }
+    sessionStorage.removeItem("gospelreach_session");
+    setSession(null);
+    navigate("/login");
+  }
+  return (
+    <>
+      <Header />
+      <main className="mx-auto max-w-6xl px-5 py-12">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <p className="text-sm font-medium text-indigo-600">
+              YOUR WORKSPACE
+            </p>
+            <h1 className="mt-2 text-3xl font-semibold tracking-tight">
+              Welcome, {session.user.name}.
+            </h1>
+            <p className="mt-2 text-slate-500">
+              {session.churches[0]?.name || "Your workspace"} ·{" "}
+              {session.churches[0]?.country}
+            </p>
+          </div>
+          <button
+            onClick={logout}
+            className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium"
+          >
+            <LogOut size={16} /> Log out
+          </button>
+        </div>
+        {location.state?.notice && <p role="status" className="mt-5 rounded-lg bg-indigo-50 p-4 text-sm text-indigo-800">{location.state.notice}</p>}
+        <VerifyNotice session={session} />
+        <Link
+          to="/profile"
+          className="mt-6 inline-block text-sm font-semibold text-indigo-600"
+        >
+          Manage profile
+        </Link>
+        <div className="mt-10 rounded-xl border border-slate-200 bg-white p-7">
+          <h2 className="font-semibold">Your workspace is ready</h2>
+          <p className="mt-2 text-sm leading-6 text-slate-500">
+            Content, campaigns and community discovery are being developed. This
+            page shows your actual account and church, not sample statistics.
+          </p>
+        </div>
+      </main>
+    </>
+  );
 }
-function Dashboard({ session, setSession }) { const navigate = useNavigate(); async function logout() { try { await request('/logout', { method:'POST', token:session.token }) } catch { /* Clear the local session even if the server is unavailable. */ } sessionStorage.removeItem('gospelreach_session'); setSession(null); navigate('/login') } return <><Header/><main className="mx-auto max-w-6xl px-5 py-12"><div className="flex flex-wrap items-start justify-between gap-4"><div><p className="text-sm font-medium text-indigo-600">YOUR WORKSPACE</p><h1 className="mt-2 text-3xl font-semibold tracking-tight">Welcome, {session.user.name}.</h1><p className="mt-2 text-slate-500">{session.churches[0]?.name || 'Your workspace'} · {session.churches[0]?.country}</p></div><button onClick={logout} className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium"><LogOut size={16}/> Log out</button></div><VerifyNotice session={session}/><Link to="/profile" className="mt-6 inline-block text-sm font-semibold text-indigo-600">Manage profile</Link><div className="mt-10 rounded-xl border border-slate-200 bg-white p-7"><h2 className="font-semibold">Your workspace is ready</h2><p className="mt-2 text-sm leading-6 text-slate-500">Content, campaigns and community discovery are being developed. This page shows your actual account and church, not sample statistics.</p></div></main></> }
 export default function App() {
-  const [session, setSession] = useState(null); const [loading, setLoading] = useState(() => Boolean(sessionStorage.getItem('gospelreach_session')))
-  useEffect(() => { const token = sessionStorage.getItem('gospelreach_session'); if (!token) return; request('/me', {token}).then(data => setSession({...data, token})).catch(() => sessionStorage.removeItem('gospelreach_session')).finally(() => setLoading(false)) }, [])
-  function onAuth(data) { sessionStorage.setItem('gospelreach_session', data.token); setSession(data) }
-  function clearSession() { sessionStorage.removeItem('gospelreach_session'); setSession(null) }
-  return <BrowserRouter><Routes><Route path="/" element={<Home/>}/><Route path="/features" element={<FeaturesPage/>}/><Route path="/how-it-works" element={<HowPage/>}/><Route path="/pricing" element={<PricingPage/>}/><Route path="/about" element={<AboutPage/>}/><Route path="/privacy" element={<LegalPage type="privacy"/>}/><Route path="/terms" element={<LegalPage type="terms"/>}/><Route path="/login" element={<Auth key="login" onAuth={onAuth}/>}/><Route path="/register" element={<Auth key="register" register onAuth={onAuth}/>}/><Route path="/forgot-password" element={<ForgotPassword Header={Header}/>}/><Route path="/reset-password" element={<ResetPassword Header={Header}/>}/><Route path="/email-verified" element={<EmailVerified Header={Header}/>}/><Route path="/profile" element={loading ? <p className="p-8">Loading…</p> : session ? <Profile Header={Header} session={session} onUpdate={setSession} onLogout={clearSession}/> : <Navigate to="/login" replace/>}/><Route path="/dashboard" element={loading ? <p className="p-8">Loading…</p> : session ? <Dashboard session={session} setSession={setSession}/> : <Navigate to="/login" replace/>}/><Route path="*" element={<Navigate to="/" replace/>}/></Routes></BrowserRouter>
+  const [session, setSession] = useState(null);
+  const [loading, setLoading] = useState(() =>
+    Boolean(sessionStorage.getItem("gospelreach_session")),
+  );
+  useEffect(() => {
+    const token = sessionStorage.getItem("gospelreach_session");
+    if (!token) return;
+    request("/me", { token })
+      .then((data) => setSession({ ...data, token }))
+      .catch(() => sessionStorage.removeItem("gospelreach_session"))
+      .finally(() => setLoading(false));
+  }, []);
+  function onAuth(data) {
+    sessionStorage.setItem("gospelreach_session", data.token);
+    setSession(data);
+  }
+  function clearSession() {
+    sessionStorage.removeItem("gospelreach_session");
+    setSession(null);
+  }
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/" element={<Home />} />
+        <Route path="/features" element={<FeaturesPage />} />
+        <Route path="/how-it-works" element={<HowPage />} />
+        <Route path="/pricing" element={<PricingPage />} />
+        <Route path="/about" element={<AboutPage />} />
+        <Route path="/privacy" element={<LegalPage type="privacy" />} />
+        <Route path="/terms" element={<LegalPage type="terms" />} />
+        <Route
+          path="/login"
+          element={<AuthForm key="login" onAuth={onAuth} />}
+        />
+        <Route
+          path="/register"
+          element={<AuthForm key="register" register onAuth={onAuth} />}
+        />
+        <Route
+          path="/forgot-password"
+          element={<ForgotPassword Header={Header} />}
+        />
+        <Route
+          path="/reset-password"
+          element={<ResetPassword Header={Header} />}
+        />
+        <Route
+          path="/email-verified"
+          element={<EmailVerified Header={Header} />}
+        />
+        <Route
+          path="/profile"
+          element={
+            loading ? (
+              <p className="p-8">Loading…</p>
+            ) : session ? (
+              <Profile
+                Header={Header}
+                session={session}
+                onUpdate={setSession}
+                onLogout={clearSession}
+              />
+            ) : (
+              <Navigate to="/login" replace />
+            )
+          }
+        />
+        <Route
+          path="/dashboard"
+          element={
+            loading ? (
+              <p className="p-8">Loading…</p>
+            ) : session ? (
+              <Dashboard session={session} setSession={setSession} />
+            ) : (
+              <Navigate to="/login" replace />
+            )
+          }
+        />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </BrowserRouter>
+  );
 }
