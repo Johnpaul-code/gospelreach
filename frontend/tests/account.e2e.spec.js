@@ -19,10 +19,6 @@ async function linkFromMailbox(request, subject, path) {
 }
 
 test('register, verify, update profile, log out, recover, reset and log in', async ({ page, request }) => {
-  test.setTimeout(120000)
-  page.on('request', request => { if (request.url().includes('/api/forgot-password')) console.log('Recovery request started') })
-  page.on('requestfailed', request => { if (request.url().includes('/api/forgot-password')) console.log('Recovery request failed:', request.failure()?.errorText) })
-  page.on('pageerror', error => console.log('Browser error:', error.message))
   await page.goto(`${base}/register`)
   await page.getByLabel('Full name').fill('Browser User')
   await page.getByLabel('Email', { exact: true }).fill(email)
@@ -41,6 +37,7 @@ test('register, verify, update profile, log out, recover, reset and log in', asy
   await expect(page.getByText('Welcome, Browser User.')).toBeVisible()
   await expect(page.getByText('Verify your email to access your church workspace.')).toHaveCount(0)
   await page.getByRole('link', {name:'Manage profile'}).click()
+  await expect(page.getByRole('heading', {name:'Your profile'})).toBeVisible()
   await page.getByLabel('Full name').fill('Updated User')
   await page.getByLabel('Current password').fill('password123')
   await page.getByRole('button', {name:'Save profile'}).click()
@@ -50,19 +47,10 @@ test('register, verify, update profile, log out, recover, reset and log in', asy
   await page.getByRole('button', {name:'Log out'}).click()
   await expect(page.getByRole('heading', {name:'Welcome back'})).toBeVisible()
   await page.getByRole('link', {name:'Forgot password?'}).click()
+  await expect(page.getByRole('heading', {name:'Reset your password'})).toBeVisible()
   await page.getByLabel('Email').fill(email)
-  console.log('Recovery form validity:', await page.locator('main form').evaluate(form => ({valid: form.checkValidity(), fields: [...form.elements].map(x => ({type:x.type, valid:x.validity?.valid, message:x.validationMessage, disabled:x.disabled}))})))
-  const recoveryResponse = page.waitForResponse(response => response.url().includes('/api/forgot-password'), {timeout: 10000})
   await page.getByRole('button', {name:'Send reset link'}).click()
-  const recovery = await recoveryResponse
-  console.log('Recovery HTTP status:', recovery.status())
-  try {
-    await expect(page.getByText('If an account exists, a reset link has been sent.')).toBeVisible()
-  } catch (error) {
-    console.log('Recovery screen:', await page.locator('main').innerText())
-    console.log('Recovery button disabled:', await page.getByRole('button', {name:'Send reset link'}).isDisabled())
-    throw error
-  }
+  await expect(page.getByText('If an account exists, a reset link has been sent.')).toBeVisible()
   const reset = await linkFromMailbox(request, 'Reset Password', '/reset-password?')
   await page.goto(reset)
   await page.getByLabel('New password').fill('newpassword123')
