@@ -9,6 +9,7 @@ use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\URL;
 use Tests\TestCase;
 
@@ -88,6 +89,35 @@ class AccountSecurityTest extends TestCase
         $this->withToken($first)->patchJson('/api/profile', ['current_password'=>'password123', 'password'=>'newpassword123', 'password_confirmation'=>'newpassword123'])->assertOk()->assertJsonPath('reauthenticate', true);
         $this->assertTrue(Hash::check('newpassword123', $user->fresh()->password));
         $this->assertSame(0, $user->tokens()->count());
+    }
+
+    public function test_profile_password_change_invalidates_old_reset_link(): void
+    {
+        $user = User::factory()->create(['password' => 'password123']);
+        $resetToken = Password::broker()->createToken($user);
+        $accessToken = $user->createToken('test')->plainTextToken;
+        $this->withToken($accessToken)->patchJson('/api/profile', ['current_password' => 'password123', 'password' => 'newpassword123', 'password_confirmation' => 'newpassword123'])->assertOk();
+        $this->postJson('/api/reset-password', ['email' => $user->email, 'token' => $resetToken, 'password' => 'anotherpassword', 'password_confirmation' => 'anotherpassword'])->assertUnprocessable();
+        $this->assertTrue(Hash::check('newpassword123', $user->fresh()->password));
+    }
+
+    public function test_registration_reports_failed_delivery_without_losing_the_account(): void
+    {
+        $delivery = \Mockery::mock(\App\Services\EmailDelivery::class);
+        $delivery->shouldReceive('attempt')->once()->andReturn(false);
+        $this->app->instance(\App\Services\EmailDelivery::class, $delivery);
+        $this->postJson('/api/register', ['name'=>'Grace', 'email'=>'fail@example.com', 'password'=>'password123', 'password_confirmation'=>'password123', 'church_name'=>'Grace Church', 'country'=>'Nigeria', 'terms'=>true])->assertCreated()->assertJsonPath('verification_email_sent', false);
+        $this->assertDatabaseHas('users', ['email'=>'fail@example.com']);
+    }
+
+    public function test_production_log_mailer_is_rejected_without_sending(): void
+    {
+        $this->app['env'] = 'production';
+        config(['mail.default' => 'log']);
+        $called = false;
+        $result = app(\App\Services\EmailDelivery::class)->attempt(function () use (&$called) { $called = true; });
+        $this->assertFalse($result);
+        $this->assertFalse($called);
     }
 
     public function test_church_access_is_scoped_by_membership_and_role(): void

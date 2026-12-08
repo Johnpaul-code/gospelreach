@@ -22,6 +22,11 @@ jobs:
   backend:
     runs-on: ubuntu-latest
     services:
+      mailpit:
+        image: axllent/mailpit:v1.21
+        ports:
+          - 1025:1025
+          - 8025:8025
       mysql:
         image: mysql:8.4
         env:
@@ -37,6 +42,8 @@ jobs:
         working-directory: backend
     env:
       APP_ENV: testing
+      APP_URL: http://127.0.0.1:8000
+      FRONTEND_URL: http://127.0.0.1:5173
       APP_KEY: 'base64:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY='
       DB_CONNECTION: mysql
       DB_HOST: 127.0.0.1
@@ -80,13 +87,15 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - name: Test frontend proxy against Laravel and MySQL
+      - name: Install Chromium for browser tests
+        run: npx --prefix ../frontend playwright install --with-deps chromium
+      - name: Test frontend proxy and browser flows against Laravel and MySQL
         shell: bash
         run: |
           set -euo pipefail
           npm ci --prefix ../frontend
           php artisan migrate:fresh --force
-          php artisan serve --host=127.0.0.1 --port=8000 > "$RUNNER_TEMP/api.log" 2>&1 &
+          MAIL_MAILER=smtp MAIL_HOST=127.0.0.1 MAIL_PORT=1025 MAIL_SCHEME=smtp php artisan serve --host=127.0.0.1 --port=8000 > "$RUNNER_TEMP/api.log" 2>&1 &
           api_pid=$!
           npm --prefix ../frontend run dev -- --host 127.0.0.1 > "$RUNNER_TEMP/vite.log" 2>&1 &
           vite_pid=$!
@@ -96,3 +105,5 @@ jobs:
             sleep 1
           done
           node ../frontend/tests/api-smoke.mjs
+          cd ../frontend
+          npx playwright test tests/account.e2e.spec.js --workers=1

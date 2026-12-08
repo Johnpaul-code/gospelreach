@@ -5,7 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Church;
 use App\Models\User;
-use Illuminate\Auth\Events\Registered;
+use App\Services\EmailDelivery;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -32,8 +32,8 @@ class AuthController extends Controller
             $church->users()->attach($user->id, ['role' => 'owner']);
             return $user;
         });
-        event(new Registered($user));
-        return response()->json($this->payload($user), 201);
+        $sent = app(EmailDelivery::class)->attempt(fn () => $user->sendEmailVerificationNotification());
+        return response()->json($this->payload($user) + ['verification_email_sent' => $sent], 201);
     }
 
     public function login(Request $request)

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\EmailDelivery;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Auth\Events\Verified;
 use Illuminate\Http\Request;
@@ -29,7 +30,9 @@ class AccountController extends Controller
     public function resend(Request $request)
     {
         if (! $request->user()->hasVerifiedEmail()) {
-            $request->user()->sendEmailVerificationNotification();
+            if (! app(EmailDelivery::class)->attempt(fn () => $request->user()->sendEmailVerificationNotification())) {
+                return response()->json(['message' => 'Verification email could not be sent. Please try again later.'], 503);
+            }
         }
         return response()->json(['message' => 'If verification is needed, an email has been sent.']);
     }
@@ -38,7 +41,7 @@ class AccountController extends Controller
     {
         $request->merge(['email' => mb_strtolower(trim((string) $request->input('email')))]);
         $data = $request->validate(['email' => ['required', 'email', 'max:255']]);
-        PasswordBroker::sendResetLink($data);
+        app(EmailDelivery::class)->attempt(fn () => PasswordBroker::sendResetLink($data));
         return response()->json(['message' => 'If an account exists, a reset link has been sent.']);
     }
 
@@ -75,14 +78,15 @@ class AccountController extends Controller
         $emailChanged = isset($data['email']) && $data['email'] !== $user->email;
         $passwordChanged = isset($data['password']);
         DB::transaction(function () use ($user, $data, $emailChanged, $passwordChanged) {
+            if ($emailChanged || $passwordChanged) PasswordBroker::broker()->deleteToken($user);
             $user->fill(collect($data)->only(['name', 'email', 'password'])->all());
             if ($emailChanged) $user->email_verified_at = null;
             $user->save();
             if ($passwordChanged || $emailChanged) $user->tokens()->delete();
         });
-        if ($emailChanged) $user->sendEmailVerificationNotification();
+        $emailSent = ! $emailChanged || app(EmailDelivery::class)->attempt(fn () => $user->sendEmailVerificationNotification());
         if ($emailChanged || $passwordChanged) {
-            return response()->json(['message' => 'Account updated. Please log in again.', 'reauthenticate' => true]);
+            return response()->json(['message' => 'Account updated. Please log in again.', 'reauthenticate' => true, 'verification_email_sent' => $emailSent]);
         }
         return response()->json($auth->account($user));
     }
