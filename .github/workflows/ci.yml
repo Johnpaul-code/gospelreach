@@ -143,6 +143,7 @@ jobs:
             frontend/test-results/**/gospelreach-*.png
             frontend/test-results/**/auth-*.png
             frontend/test-results/**/stage3-*.png
+            frontend/test-results/**/stage4-*.png
             frontend/test-results/**/preview-dashboard-*.png
             frontend/test-results/**/preview-review-dashboard-*.png
             frontend/test-results/**/preview-onboarding-*.png

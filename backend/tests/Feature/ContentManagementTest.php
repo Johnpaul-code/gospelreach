@@ -62,7 +62,7 @@ class ContentManagementTest extends TestCase
         $this->withToken($this->token($outsider))->postJson($base.'/'.$own, $this->data())->assertNotFound();
         $unverified = User::factory()->unverified()->create(); $church->users()->attach($unverified->id, ['role' => 'owner']);
         $this->withToken($this->token($unverified))->getJson($base)->assertForbidden();
-        app('auth')->forgetGuards(); $this->getJson($base)->assertUnauthorized();
+        app('auth')->forgetGuards(); $this->withoutHeaders(['Authorization'])->getJson($base)->assertUnauthorized();
     }
     public function test_private_media_validation_duplicate_and_isolation(): void
     {
@@ -76,6 +76,11 @@ class ContentManagementTest extends TestCase
         app('auth')->forgetGuards();
         $this->withToken($token)->postJson($base.'/'.$id.'/duplicate')->assertCreated()->assertJsonCount(1, 'media');
         $this->withToken($token)->postJson($base, $this->data(['files' => [UploadedFile::fake()->create('bad.txt', 1, 'text/plain')]]))->assertUnprocessable();
+        $this->withToken($token)->postJson($base, $this->data(['files' => [$upload()->size(10241)]]))->assertUnprocessable();
+        $mp4 = fn () => UploadedFile::fake()->createWithContent('video.mp4', hex2bin('000000186674797069736f6d0000020069736f6d69736f32'));
+        $this->withToken($token)->postJson($base, $this->data(['files' => [$mp4()]]))->assertCreated()->assertJsonPath('format', 'Video');
+        $this->withToken($token)->postJson($base, $this->data(['files' => [$mp4()->size(102401)]]))->assertUnprocessable();
+        $this->withToken($token)->postJson($base, $this->data(['files' => [$upload(), $mp4()]]))->assertUnprocessable();
         $this->withToken($token)->postJson($base, $this->data(['files' => array_map(fn () => $upload(), range(1, 11))]))->assertUnprocessable();
         $this->withToken($token)->postJson($base.'/'.$id, $this->data(['remove_media' => [99999]]))->assertUnprocessable();
     }
