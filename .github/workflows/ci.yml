@@ -148,36 +148,3 @@ jobs:
             frontend/test-results/**/preview-onboarding-*.png
           if-no-files-found: warn
           retention-days: 30
-
-      - name: Prepare temporary mobile review screenshots
-        if: always()
-        shell: bash
-        run: |
-          python3 -m pip install --user pillow --break-system-packages -q
-          python3 - <<'PY'
-          from pathlib import Path
-          from PIL import Image
-          for pattern in ['preview-review-dashboard-mobile.png', 'preview-onboarding-mobile.png']:
-              for path in Path('../frontend/test-results').rglob(pattern):
-                  Image.open(path).convert('RGB').save('/tmp/' + path.stem + '.jpg', quality=20, optimize=True)
-          PY
-
-      - name: Transfer preview-review-dashboard-mobile
-        if: always()
-        shell: bash
-        run: |
-          if [ -f /tmp/preview-review-dashboard-mobile.jpg ]; then
-            base64 -w 0 /tmp/preview-review-dashboard-mobile.jpg | fold -w 3900 | while IFS= read -r chunk || [ -n "$chunk" ]; do
-              echo "::notice title=preview-review-dashboard-mobile::$chunk"
-            done
-          fi
-
-      - name: Transfer preview-onboarding-mobile
-        if: always()
-        shell: bash
-        run: |
-          if [ -f /tmp/preview-onboarding-mobile.jpg ]; then
-            base64 -w 0 /tmp/preview-onboarding-mobile.jpg | fold -w 3900 | while IFS= read -r chunk || [ -n "$chunk" ]; do
-              echo "::notice title=preview-onboarding-mobile::$chunk"
-            done
-          fi
