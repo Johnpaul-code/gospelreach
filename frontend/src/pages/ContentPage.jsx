@@ -72,7 +72,7 @@ export function ContentPage({ session }) {
   return <div>
     <div className="flex flex-wrap items-center justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-widest text-indigo-600">Your workspace</p><h1 className="mt-2 text-3xl font-semibold">Content {editing ? (id ? 'editor' : 'creation') : id ? 'details' : 'library'}</h1></div><Link to={editing || id ? '/dashboard/content' : '/dashboard/content/new'} className={button}>{editing || id ? 'Back to library' : 'Create Post'}</Link></div>
     {error && <p role="alert" className="mt-5 rounded-lg bg-red-50 p-4 text-sm text-red-800">{error}</p>}
-    {editing ? <form onSubmit={save} className="mt-6 grid gap-6 lg:grid-cols-2">
+    {editing && id && !post ? !error && <p className="mt-6" role="status">Loading content…</p> : editing ? <form onSubmit={save} className="mt-6 grid gap-6 lg:grid-cols-2">
       <section className="space-y-5 rounded-2xl border border-slate-200 bg-white p-6">
         <label className="block text-sm font-semibold">Title<input className={input} required maxLength={255} value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} /></label>
         <label className="block text-sm font-semibold">Caption<textarea className={input} rows={5} value={form.caption} onChange={e => setForm({ ...form, caption: e.target.value })} /></label>
