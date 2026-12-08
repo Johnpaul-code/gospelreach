@@ -240,6 +240,7 @@ export function AuthForm({ register, onAuth }) {
           )}
         </button>
       </form>
+      {!register && import.meta.env.DEV && <div className="mt-5 rounded-xl border border-indigo-100 bg-indigo-50 p-4 text-center"><p className="text-xs leading-5 text-slate-600">Review only · fictional data · no account needed</p><a href="/preview-dashboard" className="mt-2 inline-block text-sm font-semibold text-indigo-700 hover:text-indigo-900">Preview Dashboard →</a></div>}
       <p className="mt-6 text-center text-[13px] text-slate-500">
         {register ? "Already have an account? " : "New to GospelReach? "}
         <Link

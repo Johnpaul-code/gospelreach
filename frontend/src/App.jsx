@@ -25,7 +25,7 @@ import {
   ResetPassword,
 } from "./pages/AccountPages";
 
-export default function App() {
+function AuthenticatedApp() {
   const [session, setSession] = useState(null);
   const [sessionError, setSessionError] = useState("");
   const [retry, setRetry] = useState(0);
@@ -123,4 +123,17 @@ export default function App() {
       </Routes>
     </BrowserRouter>
   );
+}
+
+// This branch is compiled out of every Vite production build. It is not controlled
+// by a deploy-time flag, and never initializes the real session or API client.
+export default function App() {
+  if (import.meta.env.DEV && window.location.pathname === "/preview-dashboard") {
+    const demo = {
+      user: { name: "Demo User", email_verified_at: "demo" },
+      churches: [{ name: "Hope Community Church (Demo)", country: "Example Country", pivot: { role: "Demo owner" } }],
+    };
+    return <BrowserRouter><Dashboard session={demo} preview /></BrowserRouter>;
+  }
+  return <AuthenticatedApp />;
 }

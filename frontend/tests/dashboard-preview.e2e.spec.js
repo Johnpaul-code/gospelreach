@@ -1,0 +1,36 @@
+import { test, expect } from '@playwright/test'
+
+const base = 'http://127.0.0.1:5173'
+for (const [device, viewport] of Object.entries({ desktop: { width: 1440, height: 900 }, mobile: { width: 390, height: 844 } })) {
+  test(`${device}: read-only dashboard preview is isolated from real accounts`, async ({ page }, testInfo) => {
+    await page.setViewportSize(viewport)
+    const calls = []
+    page.on('request', request => { if (new URL(request.url()).pathname.startsWith('/api/')) calls.push(request.method()) })
+    await page.goto(`${base}/login`)
+    await expect(page.getByRole('link', { name: /Preview Dashboard/ })).toBeVisible()
+    await page.evaluate(() => sessionStorage.setItem('gospelreach_session', 'test-sentinel-not-a-token'))
+    await page.getByRole('link', { name: /Preview Dashboard/ }).click()
+    await expect(page).toHaveURL(/\/preview-dashboard$/)
+    await expect(page.getByText('Read-only demo · Fictional sample data · No account or changes are saved.')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Welcome, Demo User.' })).toBeVisible()
+    await expect(page.getByText('Hope Community Church (Demo)').first()).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Manage profile' })).toHaveCount(0)
+    await expect(page.getByRole('link', { name: 'User profile' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Log out' })).toHaveCount(0)
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    if (device === 'mobile') {
+      await page.getByRole('button', { name: 'Open navigation' }).click()
+      await expect(page.getByRole('navigation', { name: 'Workspace navigation' })).toBeVisible()
+      await page.getByRole('button', { name: 'Close navigation' }).click()
+    } else {
+      await page.getByRole('button', { name: 'Collapse sidebar' }).click()
+      await page.getByRole('button', { name: 'Expand sidebar' }).click()
+    }
+    await page.screenshot({ path: testInfo.outputPath(`preview-dashboard-${device}.png`), fullPage: true })
+    expect(calls).toEqual([])
+    expect(await page.evaluate(() => sessionStorage.getItem('gospelreach_session'))).toBe('test-sentinel-not-a-token')
+    await page.evaluate(() => sessionStorage.removeItem('gospelreach_session'))
+    await page.goto(`${base}/dashboard`)
+    await expect(page).toHaveURL(/\/login$/)
+  })
+}
