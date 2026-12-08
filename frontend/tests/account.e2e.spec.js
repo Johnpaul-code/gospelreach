@@ -130,7 +130,7 @@ test('mobile registration persists selected country and sends verification email
   }, { timeout: 15000 }).toBe(true)
   const mobileVerify = await linkFromMailbox(request, 'Verify Email Address', '/api/email/verify/', mobileEmail)
   await page.goto(mobileVerify)
-  await page.getByRole('link', { name: 'Workspace' }).click()
+  await page.getByRole('link', { name: 'Go to workspace' }).click()
   await expect(page.getByRole('heading', { name: 'Welcome to GospelReach, Mobile Browser User.' })).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('stage3-onboarding-mobile.png'), fullPage: true })
   await page.getByRole('button', { name: 'Set up your church' }).click()
