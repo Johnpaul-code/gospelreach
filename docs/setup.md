@@ -43,3 +43,9 @@ npm run dev
 ```
 
 Use the URL printed by Vite. Run `npm run build` for a production build and `npm run lint` to lint. The frontend is a placeholder and does not yet communicate with the backend; no API or deployment configuration has been defined.
+
+## Early authentication foundation
+
+`composer install` must install Laravel Sanctum, newly listed in `backend/composer.json`; no Composer lockfile could be generated in the current environment. Run migrations after installing dependencies. Vite proxies `/api` to the local Laravel server. If using a separately hosted API, set `VITE_API_BASE_URL` in `frontend/.env.local` and set the backend's `FRONTEND_ORIGINS` to the exact comma-separated browser origins; restart both servers after changes. The frontend requires a live backend and database for registration and login.
+
+The current registration is an early foundation, not ready for real users: legal terms and consent records, email verification, password recovery, onboarding, comprehensive authorization and production security review are outstanding. The submitted PRD ends mid-section and its roadmap is missing. See [architecture](architecture.md).
