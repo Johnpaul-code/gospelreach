@@ -121,7 +121,7 @@ function AuthenticatedApp() {
             )
           }
         />
-        <Route path="/dashboard/*" element={loading ? <p className="p-8" role="status">Loading workspace…</p> : sessionError ? workspaceError : session ? <Navigate to="/dashboard" replace /> : <Navigate to="/login" replace />} />
+        <Route path="/dashboard/*" element={loading ? <p className="p-8" role="status">Loading workspace…</p> : sessionError ? workspaceError : !session ? <Navigate to="/login" replace /> : !session.user.email_verified_at ? <VerificationGate session={session} setSession={setSession} /> : session.churches[0] && !session.churches[0].onboarding_completed_at ? <Navigate to="/onboarding" replace /> : <Dashboard session={session} setSession={setSession} />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>

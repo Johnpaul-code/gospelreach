@@ -11,7 +11,7 @@ for (const [device, viewport] of Object.entries({ desktop: { width: 1440, height
     await page.evaluate(() => sessionStorage.setItem('gospelreach_session', 'test-sentinel-not-a-token'))
     await page.getByRole('link', { name: /Preview Dashboard/ }).click()
     await expect(page).toHaveURL(/\/preview-dashboard$/)
-    await expect(page.getByText('Read-only demo · Fictional sample data · No account or changes are saved.')).toBeVisible()
+    await expect(page.getByText('Read-only demo · Fictional sample data · No account or changes are saved.', { exact: false })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Welcome, Demo User.' })).toBeVisible()
     await expect(page.getByText('Hope Community Church (Demo)').first()).toBeVisible()
     await expect(page.getByRole('link', { name: 'Manage profile' })).toHaveCount(0)
@@ -48,11 +48,13 @@ for (const [device, viewport] of Object.entries({ desktop: { width: 1440, height
     if (device === 'mobile') {
       await page.getByRole('button', { name: 'Open navigation' }).click()
       await expect(page.getByRole('navigation', { name: 'Workspace navigation' })).toBeVisible()
-      await expect(page.getByLabel('Content — coming later')).toBeVisible()
+      await expect(page.getByRole('link', { name: 'Content — sign in to use' })).toBeVisible()
+      await expect(page.getByRole('link', { name: 'Content — sign in to use' })).toHaveAttribute('href', '/login')
       await page.getByRole('button', { name: 'Close navigation' }).click()
     } else {
       await expect(page.getByRole('navigation', { name: 'Workspace navigation' })).toBeVisible()
-      await expect(page.getByLabel('Content — coming later')).toBeVisible()
+      await expect(page.getByRole('link', { name: 'Content — sign in to use' })).toBeVisible()
+      await expect(page.getByRole('link', { name: 'Content — sign in to use' })).toHaveAttribute('href', '/login')
     }
     await page.screenshot({ path: testInfo.outputPath(`preview-review-dashboard-${device}.png`), fullPage: true, animations: 'disabled' })
     await page.getByRole('link', { name: 'Preview church onboarding' }).click()
@@ -73,3 +75,15 @@ for (const [device, viewport] of Object.entries({ desktop: { width: 1440, height
     expect(apiRequests).toEqual([])
   })
 }
+
+test('preview Content explains sign-in and opens login without API access', async ({ page }) => {
+  const calls = []
+  page.on('request', request => { if (new URL(request.url()).pathname.startsWith('/api/')) calls.push(request.method()) })
+  await page.goto(`${base}/preview-dashboard`)
+  await expect(page.getByText('Sign in to use Content in your workspace.', { exact: false })).toBeVisible()
+  await page.getByRole('link', { name: 'Content — sign in to use' }).click()
+  await expect(page).toHaveURL(/\/login$/)
+  expect(calls).toEqual([])
+  await page.goto(`${base}/dashboard/content`)
+  await expect(page).toHaveURL(/\/login$/)
+})
