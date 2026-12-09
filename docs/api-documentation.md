@@ -13,7 +13,7 @@ All endpoints accept JSON and return JSON, except the signed email-verification 
 - `GET /api/churches/{id}`: authenticated and email-verified; resolves only a church belonging to the requester (404 for non-members).
 - `PATCH /api/churches/{id}`: same membership check; only owner or admin may change `name` and `country` (403 for other members).
 
-No endpoints exist yet for content, campaigns, invitations or other future church-owned resources. Every future resource must independently enforce membership and appropriate role permissions, including child records and background jobs.
+Content, Community Discovery and campaign-draft endpoints exist. Invitations, distribution tasks and other future church-owned resources are not yet implemented. Every future resource must independently enforce membership and appropriate role permissions, including child records and background jobs.
 
 ### Campaign drafts (Increment 1)
 
