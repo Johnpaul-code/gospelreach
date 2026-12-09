@@ -65,6 +65,31 @@ async function verifyContentNavigation(page, mobile) {
   expect(successfulReads.length, 'successful content list reads').toBeGreaterThanOrEqual(3)
 }
 
+async function verifyCampaignDraft(page, mobile, contentTitle, testInfo) {
+  const returnUrl = page.url()
+  if (mobile) await page.getByRole('button', { name: 'Open navigation' }).click()
+  await page.getByRole('navigation', { name: 'Workspace navigation' }).getByRole('link', { name: 'Campaigns', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Campaigns' })).toBeVisible()
+  await expect(page.getByText('No campaign drafts yet.', { exact: false })).toBeVisible()
+  await page.getByRole('link', { name: 'Create campaign' }).click()
+  await page.getByLabel('Campaign name').fill(mobile ? 'Mobile campaign fixture' : 'Desktop campaign fixture')
+  await page.getByLabel('Description').fill('A planning draft')
+  await page.getByRole('radio', { name: new RegExp(contentTitle) }).check()
+  await page.screenshot({ path: testInfo.outputPath(`stage6-campaign-form-${mobile ? 'mobile' : 'desktop'}.png`), fullPage: true })
+  await page.getByRole('button', { name: 'Save draft' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Campaign draft created.' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: mobile ? 'Mobile campaign fixture' : 'Desktop campaign fixture' })).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('A planning draft')).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath(`stage6-campaign-detail-${mobile ? 'mobile' : 'desktop'}.png`), fullPage: true })
+  await page.getByRole('link', { name: 'Edit draft' }).click()
+  await page.getByLabel('Description').fill('Updated planning draft')
+  await page.getByRole('button', { name: 'Save draft' }).click()
+  await expect(page.getByText('Updated planning draft')).toBeVisible()
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.goto(returnUrl)
+}
+
 async function verifyCommunityNavigation(page, mobile) {
   let failCategories = true
   let categoryRequests = 0
@@ -216,6 +241,7 @@ test('register, verify, update profile, log out, recover, reset and log in', asy
   await expect(page.getByAltText('Post attachment')).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('stage4-content-desktop.png'), fullPage: true })
   const postId = page.url().split('/').pop()
+  await verifyCampaignDraft(page, false, 'Browser content', testInfo)
   await page.getByRole('link', { name: 'Edit', exact: true }).click()
   await expect(page.getByLabel('Title', { exact: true })).toHaveValue('Browser content')
   const concurrent = await request.post(`${contentUrl}/${postId}`, { headers: authHeaders, data: { title: 'Browser content', caption: 'Another editor saved', category_id: 1, tags: ['faith', 'hope'], version: 1 } })
@@ -357,6 +383,7 @@ test('mobile registration persists selected country and sends verification email
   await expect(page).toHaveURL(/\/dashboard\/content\/\d+$/)
   await expect(page.getByRole('heading', { name: 'Mobile content' })).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('stage4-content-mobile.png'), fullPage: true })
+  await verifyCampaignDraft(page, true, 'Mobile content', testInfo)
   page.once('dialog', dialog => dialog.accept())
   await page.getByRole('button', { name: 'Delete' }).click()
   await page.getByRole('button', { name: 'Trash', exact: true }).click()

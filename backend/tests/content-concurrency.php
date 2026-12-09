@@ -219,6 +219,16 @@ try {
     $statuses = results($workers);
     check($statuses === [0, 404] || $statuses === [0, 410], 'Expired restore and cleanup returned unexpected statuses: '.json_encode($statuses));
     check(! ContentPost::withTrashed()->whereKey($post->id)->exists() && ! Storage::disk('local')->exists($asset->path), 'Expired cleanup did not finish safely.');
+    // Two real requests edit the same campaign version under a MySQL row-lock barrier.
+    $post = postWithMedia(0);
+    $campaign = new \App\Models\Campaign(); $campaign->church_id = $church->id; $campaign->created_by = $user->id;
+    $campaign->content_post_id = $post->id; $campaign->name = 'Original campaign'; $campaign->status = 'draft'; $campaign->version = 1; $campaign->save();
+    $spec = ['kind' => 'campaign-edit', 'method' => 'PUT', 'url' => '/api/churches/'.$church->id.'/campaigns/'.$campaign->id, 'token' => $token,
+        'data' => ['name' => 'Changed campaign', 'description' => 'Fixture', 'content_post_id' => $post->id, 'version' => 1]];
+    DB::beginTransaction(); \App\Models\Campaign::whereKey($campaign->id)->lockForUpdate()->firstOrFail();
+    $workers = [spawn($spec), spawn($spec)]; waitForLocks(2, $workers); DB::commit();
+    check(results($workers) === [200, 409], 'Concurrent campaign edits must reject the stale version.');
+    check((int) $campaign->fresh()->version === 2 && $campaign->fresh()->name === 'Changed campaign', 'Campaign race produced an invalid result.');
     echo "MySQL concurrency scenarios passed: edit/Trash, attachment removal/Trash, simultaneous image/video additions, replacements, expired restore/cleanup.\n";
 } finally {
     if (DB::transactionLevel()) DB::rollBack();
