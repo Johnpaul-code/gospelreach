@@ -131,6 +131,27 @@ async function verifyCampaignDraft(page, mobile, contentTitle, testInfo) {
   await expect(page.getByRole('status').filter({ hasText: 'Campaign draft saved.' })).toBeVisible()
   await expect(page.getByText('Updated planning draft')).toBeVisible()
   const campaignUrl = page.url()
+  let failDestinations = true, failDirectory = true
+  const destinationLoad = /\/api\/churches\/\d+\/campaigns\/\d+\/destinations$/
+  const communityLoad = /\/api\/churches\/\d+\/communities\?/
+  const interceptDestinations = async route => {
+    if (failDestinations && route.request().method() === 'GET') await route.fulfill({ status: 503, contentType: 'application/json', body: '{}' })
+    else await route.continue()
+  }
+  const interceptDirectory = async route => {
+    if (failDirectory) await route.fulfill({ status: 503, contentType: 'application/json', body: '{}' })
+    else await route.continue()
+  }
+  await page.route(destinationLoad, interceptDestinations)
+  await page.route(communityLoad, interceptDirectory)
+  await page.reload()
+  await expect(page.getByRole('alert').filter({ hasText: 'Could not load destinations' })).toBeVisible()
+  await expect(page.getByRole('alert').filter({ hasText: 'Could not load communities' })).toBeVisible()
+  failDestinations = false; failDirectory = false
+  await page.getByRole('button', { name: 'Retry destinations' }).click()
+  await page.getByRole('button', { name: 'Retry communities' }).click()
+  await page.unroute(destinationLoad, interceptDestinations)
+  await page.unroute(communityLoad, interceptDirectory)
   await expect(page.getByText('No destinations selected yet.')).toBeVisible()
   const fixture = page.locator('div').filter({ has: page.getByText('Browser Fixture Community', { exact: true }) }).filter({ has: page.getByRole('button', { name: 'Add destination' }) }).last()
   await fixture.getByRole('button', { name: 'Add destination' }).click()
@@ -141,7 +162,15 @@ async function verifyCampaignDraft(page, mobile, contentTitle, testInfo) {
   await expect(destination).toContainText('Inherits source')
   await destination.getByRole('button', { name: 'Edit caption' }).click()
   await destination.getByLabel('Manual caption for Browser Fixture Community').fill('Manual fixture caption')
+  const captionRoute = /\/api\/churches\/\d+\/campaigns\/\d+\/destinations\/\d+$/
+  const rejectCaption = async route => route.fulfill({ status: 422, contentType: 'application/json', body: JSON.stringify({ errors: { caption: ['Example caption validation error.'] } }) })
+  await page.route(captionRoute, rejectCaption)
   await destination.getByRole('button', { name: 'Save caption' }).click()
+  await expect(page.getByRole('alert')).toContainText('Example caption validation error.')
+  await expect(destination.getByLabel('Manual caption for Browser Fixture Community')).toHaveValue('Manual fixture caption')
+  await page.unroute(captionRoute, rejectCaption)
+  await destination.getByRole('button', { name: 'Save caption' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Destination caption saved.' })).toBeVisible()
   await expect(destination).toContainText('Manual fixture caption')
   await page.reload()
   await expect(destination).toContainText('Manual fixture caption')
