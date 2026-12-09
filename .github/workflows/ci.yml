@@ -80,13 +80,28 @@ jobs:
           cat "$RUNNER_TEMP/laravel-tests.log"
           if [ "$status" -ne 0 ]; then
             # Surface test output as an annotation when Actions logs are inaccessible.
-            output=$(head -c 12000 "$RUNNER_TEMP/laravel-tests.log")
+            output=$(tail -c 3500 "$RUNNER_TEMP/laravel-tests.log")
             output="${output//'%'/'%25'}"
             output="${output//$'\n'/'%0A'}"
             output="${output//$'\r'/'%0D'}"
             echo "::error title=Laravel tests failed::$output"
           fi
           exit "$status"
+      - name: Verify host-controlled community operator authorization
+        shell: bash
+        run: |
+          set -euo pipefail
+          php artisan migrate:fresh --force
+          sudo mkdir -p /etc/gospelreach
+          sudo chmod 755 /etc/gospelreach
+          trap 'sudo rm -f /etc/gospelreach/community-operators.json' EXIT
+          printf '{"%s":"%s"}\n' "$(id -u)" "$(id -un)" | sudo tee /etc/gospelreach/community-operators.json >/dev/null
+          sudo chmod 644 /etc/gospelreach/community-operators.json
+          php artisan community:review pending
+          printf '{}\n' | sudo tee /etc/gospelreach/community-operators.json >/dev/null
+          if php artisan community:review pending; then echo 'Unauthorized operator was accepted'; exit 1; fi
+          sudo chmod 666 /etc/gospelreach/community-operators.json
+          if php artisan community:review pending; then echo 'Insecure allowlist was accepted'; exit 1; fi
       - name: Run independent-process MySQL content concurrency tests
         shell: bash
         run: |
@@ -116,6 +131,7 @@ jobs:
           set -euo pipefail
           npm ci --prefix ../frontend
           php artisan migrate:fresh --force
+          php tests/community-browser-fixture.php
           MAIL_MAILER=smtp MAIL_HOST=127.0.0.1 MAIL_PORT=1025 MAIL_SCHEME=smtp QUEUE_CONNECTION=database php artisan queue:work --sleep=1 --tries=3 --timeout=30 > "$RUNNER_TEMP/queue.log" 2>&1 &
           queue_pid=$!
           MAIL_MAILER=smtp MAIL_HOST=127.0.0.1 MAIL_PORT=1025 MAIL_SCHEME=smtp QUEUE_CONNECTION=database php -d upload_max_filesize=110M -d post_max_size=110M -S 127.0.0.1:8000 -t public public/index.php > "$RUNNER_TEMP/api.log" 2>&1 &

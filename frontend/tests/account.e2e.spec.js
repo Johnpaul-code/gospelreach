@@ -65,6 +65,66 @@ async function verifyContentNavigation(page, mobile) {
   expect(successfulReads.length, 'successful content list reads').toBeGreaterThanOrEqual(3)
 }
 
+async function verifyCommunityNavigation(page, mobile) {
+  let failCategories = true
+  let categoryRequests = 0
+  const categoryRoute = '**/api/churches/*/community-categories'
+  const interceptCategories = async route => {
+    categoryRequests++
+    if (failCategories) await route.fulfill({ status: 503, contentType: 'application/json', body: '{}' })
+    else await route.continue()
+  }
+  await page.route(categoryRoute, interceptCategories)
+  if (mobile) await page.getByRole('button', { name: 'Open navigation' }).click()
+  await page.getByRole('link', { name: 'Community Discovery', exact: true }).click()
+  await expect(page).toHaveURL(/\/dashboard\/communities$/)
+  await expect(page.getByRole('heading', { name: 'Discover Communities' })).toBeVisible()
+  await expect(page.getByText('Browser Fixture Community')).toBeVisible()
+  await expect(page.getByRole('alert').filter({ hasText: 'Could not load community categories' })).toBeVisible()
+  const failedRequests = categoryRequests
+  failCategories = false
+  await page.getByRole('button', { name: 'Retry categories' }).click()
+  await expect(page.getByLabel('Category').locator('option')).toHaveCount(8)
+  await expect(page.getByRole('alert').filter({ hasText: 'Could not load community categories' })).toHaveCount(0)
+  expect(categoryRequests).toBeGreaterThan(failedRequests)
+  await page.unroute(categoryRoute, interceptCategories)
+  await expect(page.locator('article').filter({ hasText: 'Browser Fixture Community' }).getByText('Unverified', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Community saved.' })).toBeVisible()
+  await page.getByRole('link', { name: 'Saved communities', exact: true }).click()
+  await expect(page.getByText('Browser Fixture Community')).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('Browser Fixture Community')).toBeVisible()
+  await page.getByRole('button', { name: 'Remove saved' }).click()
+  await expect(page.getByText('No saved communities yet.')).toBeVisible()
+  await page.getByRole('link', { name: 'Directory', exact: true }).click()
+  await page.getByRole('link', { name: 'Browser Fixture Community' }).click()
+  await expect(page.getByRole('heading', { name: 'Community details' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Open public community link' })).toHaveAttribute('href', 'https://example.test/community')
+  failCategories = true
+  await page.route(categoryRoute, interceptCategories)
+  await page.getByRole('link', { name: 'Submit community' }).click()
+  await expect(page.getByRole('alert').filter({ hasText: 'Could not load community categories' })).toBeVisible()
+  const submissionFailedRequests = categoryRequests
+  failCategories = false
+  await page.getByRole('button', { name: 'Retry categories' }).click()
+  await expect(page.getByLabel('Category').locator('option')).toHaveCount(8)
+  await expect(page.getByRole('alert').filter({ hasText: 'Could not load community categories' })).toHaveCount(0)
+  expect(categoryRequests).toBeGreaterThan(submissionFailedRequests)
+  await page.unroute(categoryRoute, interceptCategories)
+  await page.getByLabel('Community name').fill('Pending browser fixture')
+  await page.getByLabel('Category').selectOption({ label: 'Christian Churches' })
+  await page.getByLabel('Platform').fill('Web')
+  await page.getByLabel('Public community URL').fill('https://example.test/pending')
+  await page.getByRole('button', { name: 'Submit for review' }).click()
+  await expect(page.getByRole('status')).toContainText('not yet verified or published')
+  await page.getByRole('link', { name: 'Directory', exact: true }).click()
+  await expect(page.getByText('Pending browser fixture')).toHaveCount(0)
+  if (mobile) await page.getByRole('button', { name: 'Open navigation' }).click()
+  await page.getByRole('link', { name: 'Overview', exact: true }).click()
+  await expect(page).toHaveURL(/\/dashboard$/)
+}
+
 test('register, verify, update profile, log out, recover, reset and log in', async ({ page, request }, testInfo) => {
   test.setTimeout(180000)
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -140,6 +200,7 @@ test('register, verify, update profile, log out, recover, reset and log in', asy
   await page.reload()
   await expect(page.getByText('Welcome, Browser User.')).toBeVisible()
   await verifyContentNavigation(page, false)
+  await verifyCommunityNavigation(page, false)
   await page.getByRole('link', { name: 'Create Post' }).click()
   await page.getByLabel('Title', { exact: true }).fill('Browser content')
   await page.getByLabel('Caption').fill('A real draft')
@@ -288,6 +349,7 @@ test('mobile registration persists selected country and sends verification email
   await page.reload()
   await expect(page.getByText('Welcome, Mobile Browser User.')).toBeVisible()
   await verifyContentNavigation(page, true)
+  await verifyCommunityNavigation(page, true)
   await page.getByRole('link', { name: 'Create Post' }).click()
   await page.getByLabel('Title', { exact: true }).fill('Mobile content')
   await page.getByLabel('Category').selectOption({ label: 'Event' })

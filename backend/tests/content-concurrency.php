@@ -129,6 +129,14 @@ try {
     $post = $post->fresh();
     check((int) $post->version === 2 && in_array([$post->title, $post->caption], [['First', 'First caption'], ['Second', 'Second caption']], true), 'Competing edits left an inconsistent state.');
 
+    // Concurrent, independent API saves for the same church remain idempotent.
+    $community = DB::table('communities')->insertGetId(['category_id' => 1, 'name' => 'Concurrency fixture', 'platform' => 'Web', 'public_url' => 'https://example.test/concurrency', 'listing_status' => 'available', 'verification_status' => 'unverified', 'created_at' => now(), 'updated_at' => now()]);
+    DB::beginTransaction(); DB::table('communities')->where('id', $community)->lockForUpdate()->first();
+    $save = ['kind' => 'save', 'url' => '/api/churches/'.$church->id.'/saved-communities/'.$community, 'method' => 'PUT', 'token' => $token, 'data' => []];
+    $workers = [spawn($save), spawn($save)]; waitForLocks(2, $workers); DB::commit();
+    check(results($workers) === [204, 204], 'Concurrent saves must be idempotent.');
+    check(DB::table('church_saved_communities')->where('church_id', $church->id)->where('community_id', $community)->count() === 1, 'Concurrent saves created duplicates.');
+
     // Hold the lock while a request begins; Trash wins before the request acquires it.
     $post = postWithMedia(1); $asset = $post->media()->firstOrFail();
     DB::beginTransaction(); $locked = ContentPost::whereKey($post->id)->lockForUpdate()->firstOrFail();

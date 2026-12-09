@@ -80,7 +80,7 @@ test('preview Content explains sign-in and opens login without API access', asyn
   const calls = []
   page.on('request', request => { if (new URL(request.url()).pathname.startsWith('/api/')) calls.push(request.method()) })
   await page.goto(`${base}/preview-dashboard`)
-  await expect(page.getByText('Sign in to use Content in your workspace.', { exact: false })).toBeVisible()
+  await expect(page.getByText('Sign in to use Content and Community Discovery in your workspace.', { exact: false })).toBeVisible()
   await page.getByRole('link', { name: 'Content — sign in to use' }).click()
   await expect(page).toHaveURL(/\/login$/)
   expect(calls).toEqual([])
