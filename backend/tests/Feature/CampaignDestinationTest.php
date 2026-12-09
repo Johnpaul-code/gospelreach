@@ -12,7 +12,7 @@ class CampaignDestinationTest extends TestCase
 {
     use RefreshDatabase;
     private function token(User $user): string { app('auth')->forgetGuards(); return $user->createToken('test')->plainTextToken; }
-    private function post(Church $church, User $user, string $caption = 'Original caption'): ContentPost {
+    private function createContent(Church $church, User $user, string $caption = 'Original caption'): ContentPost {
         $post = new ContentPost(); $post->church_id = $church->id; $post->author_id = $user->id; $post->category_id = 1; $post->title = 'Fixture content'; $post->caption = $caption; $post->status = 'draft'; $post->format = 'Text'; $post->save(); return $post;
     }
     private function community(string $status = 'available', string $verification = 'unverified'): int {
@@ -21,7 +21,7 @@ class CampaignDestinationTest extends TestCase
     private function fixture(): array {
         $church = Church::create(['name' => 'Fixture church', 'country' => 'Nigeria']);
         foreach (['owner', 'admin', 'member', 'other'] as $role) { $users[$role] = User::factory()->create(); $church->users()->attach($users[$role]->id, ['role' => $role === 'other' ? 'member' : $role]); }
-        $post = $this->post($church, $users['owner']); $owner = $this->token($users['owner']);
+        $post = $this->createContent($church, $users['owner']); $owner = $this->token($users['owner']);
         $base = '/api/churches/'.$church->id; $campaign = $this->withToken($owner)->postJson($base.'/campaigns', ['name' => 'Fixture campaign', 'content_post_id' => $post->id])->assertCreated()->json('id');
         return [$church, $users, $post, $base, $campaign];
     }
@@ -71,7 +71,7 @@ class CampaignDestinationTest extends TestCase
         $this->withToken($token)->postJson($base.'/content/'.$post->id, ['title' => 'Fixture content', 'caption' => 'Changed source', 'category_id' => 1, 'version' => 1])->assertOk();
         $this->withToken($token)->getJson($base.'/campaigns/'.$campaign)->assertJsonPath('content.caption', 'Changed source');
         $this->withToken($token)->getJson($url)->assertJsonPath('destinations.0.caption_mode', 'inherited')->assertJsonPath('destinations.0.caption', null)->assertJsonPath('destinations.1.caption', 'Manual text');
-        $replacement = $this->post($church, $users['owner'], 'Replacement caption');
+        $replacement = $this->createContent($church, $users['owner'], 'Replacement caption');
         $this->withToken($token)->putJson($base.'/campaigns/'.$campaign, ['name' => 'Fixture campaign', 'content_post_id' => $replacement->id, 'version' => 4])->assertOk()->assertJsonPath('version', 5);
         $this->withToken($token)->getJson($url)->assertJsonPath('destinations.1.caption', 'Manual text')->assertJsonPath('destinations.1.caption_needs_review', 1);
         DB::table('communities')->where('id', $two)->update(['listing_status' => 'suspended', 'verification_status' => 'verified']);
