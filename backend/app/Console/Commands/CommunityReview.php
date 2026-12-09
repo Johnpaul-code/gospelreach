@@ -59,7 +59,7 @@ class CommunityReview extends Command
                     if ($action === 'approve') {
                         $fields = ['name', 'category_id', 'description', 'platform', 'public_url', 'country', 'location', 'language', 'sharing_requirements', 'content_restrictions'];
                         $data = []; foreach ($fields as $field) $data[$field] = $submission->$field;
-                        $communityId = DB::table('communities')->insertGetId(array_merge($data, ['verification_status' => 'unverified', 'listing_status' => 'available', 'created_at' => now(), 'updated_at' => now()]));
+                        $communityId = DB::table('communities')->insertGetId(array_merge($data, ['verification_status' => 'unverified', 'listing_status' => 'available', 'last_reviewed_at' => now()->toDateString(), 'created_at' => now(), 'updated_at' => now()]));
                     }
                     $status = $action === 'approve' ? 'approved' : 'rejected';
                     DB::table('community_submissions')->where('id', $id)->update(['status' => $status, 'published_community_id' => $communityId, 'updated_at' => now()]);

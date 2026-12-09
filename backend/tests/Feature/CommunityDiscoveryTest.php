@@ -100,10 +100,12 @@ class CommunityDiscoveryTest extends TestCase
         $url = '/api/churches/'.$church->id.'/community-submissions';
         $id = $this->withToken($token)->postJson($url, $this->payload())->assertCreated()->json('id');
         $this->authorizedOperator();
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2025-03-04 12:00:00'));
         $this->artisan('community:review', ['action' => 'approve', 'id' => $id])->expectsQuestion('Review rationale (no sensitive information)', 'Reviewed public details')->assertExitCode(0);
         $submission = DB::table('community_submissions')->where('id', $id)->first();
         $this->assertSame('approved', $submission->status);
-        $this->assertDatabaseHas('communities', ['id' => $submission->published_community_id, 'listing_status' => 'available', 'verification_status' => 'unverified']);
+        $this->assertDatabaseHas('communities', ['id' => $submission->published_community_id, 'listing_status' => 'available', 'verification_status' => 'unverified', 'last_reviewed_at' => '2025-03-04']);
+        $this->assertDatabaseHas('community_review_events', ['submission_id' => $id, 'action' => 'approve', 'reviewed_on' => '2025-03-04']);
         $this->artisan('community:review', ['action' => 'approve', 'id' => $id])->expectsQuestion('Review rationale (no sensitive information)', 'Again')->assertExitCode(1);
         $this->artisan('community:review', ['action' => 'verify', 'id' => $submission->published_community_id])->expectsQuestion('Review rationale (no sensitive information)', 'Identity reviewed')->expectsQuestion('Evidence reference (no sensitive information)', 'Public source reference')->assertExitCode(0);
         $this->assertDatabaseHas('community_review_events', ['action' => 'verify', 'operator_identity' => '123:operator-test', 'evidence_reference' => 'Public source reference', 'reviewed_on' => now()->toDateString()]);

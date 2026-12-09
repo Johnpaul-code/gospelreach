@@ -29,15 +29,16 @@ export function CommunityPage({ session }) {
   const params = new URLSearchParams(location.search)
   const [criteria, setCriteria] = useState(() => Object.fromEntries(params))
   const [categories, setCategories] = useState([]), [items, setItems] = useState(null), [detail, setDetail] = useState(null)
+  const [categoryError, setCategoryError] = useState(''), [categoryRetry, setCategoryRetry] = useState(0)
   const [form, setForm] = useState({ ...initial, category_id: '' }), [error, setError] = useState(''), [notice, setNotice] = useState(''), [busy, setBusy] = useState(false), [reload, setReload] = useState(0)
   const root = `/churches/${church?.id}`
   useEffect(() => { let live = true; queueMicrotask(() => { if (live) setCriteria(Object.fromEntries(new URLSearchParams(location.search))) }); return () => { live = false } }, [location.search])
   useEffect(() => {
     if (!church?.id) return
     let live = true
-    request(`${root}/community-categories`, { token: session.token }).then(data => { if (live) setCategories(data) }).catch(err => { if (live) setError(err.message) })
+    request(`${root}/community-categories`, { token: session.token }).then(data => { if (live) { setCategories(data); setCategoryError('') } }).catch(err => { if (live) setCategoryError(err.message) })
     return () => { live = false }
-  }, [root, church?.id, session.token])
+  }, [root, church?.id, session.token, categoryRetry])
   useEffect(() => {
     if (!church?.id || section === 'submit') return
     let live = true
@@ -72,6 +73,7 @@ export function CommunityPage({ session }) {
     <p className="text-xs font-bold uppercase tracking-widest text-indigo-600">Your workspace</p><h1 className="mt-2 text-3xl font-semibold">{section === 'submit' ? 'Submit a community' : id ? 'Community details' : section === 'saved' ? 'Saved communities' : 'Discover Communities'}</h1>
     {!section && <p className="mt-2 text-sm text-slate-600">Find relevant communities where your ministry's message can reach new audiences.</p>}
     <nav aria-label="Community navigation" className="mt-5 flex flex-wrap gap-2"><Link className={secondary} to="/dashboard/communities">Directory</Link><Link className={secondary} to="/dashboard/communities/saved">Saved communities</Link><Link className={secondary} to="/dashboard/communities/submit">Submit community</Link></nav>
+    {categoryError && <div role="alert" className="mt-5 rounded-lg bg-red-50 p-4 text-sm text-red-800">Could not load community categories: {categoryError} <button className="underline" onClick={() => { setCategoryError(''); setCategoryRetry(x => x + 1) }} type="button">Retry categories</button></div>}
     {notice && <p role="status" className="mt-5 rounded-lg bg-indigo-50 p-4 text-sm text-indigo-800">{notice}</p>}{error && <div role="alert" className="mt-5 rounded-lg bg-red-50 p-4 text-sm text-red-800">{error} <button className="underline" onClick={() => setReload(x => x + 1)} type="button">Retry</button></div>}
     {section === 'submit' ? <form className="mt-6 max-w-2xl space-y-4 rounded-xl border border-slate-200 bg-white p-5" onSubmit={submit}>
       <p className="text-sm text-slate-600">Submissions are pending review and are not automatically published or verified. Do not submit private member information.</p>
