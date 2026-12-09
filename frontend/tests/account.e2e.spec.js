@@ -73,7 +73,7 @@ async function verifyCommunityNavigation(page, mobile) {
   await expect(page.getByText('Browser Fixture Community')).toBeVisible()
   await expect(page.locator('article').filter({ hasText: 'Browser Fixture Community' }).getByText('Unverified', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Save', exact: true }).click()
-  await expect(page.getByRole('status')).toContainText('Community saved.')
+  await expect(page.getByRole('status').filter({ hasText: 'Community saved.' })).toBeVisible()
   await page.getByRole('link', { name: 'Saved communities', exact: true }).click()
   await expect(page.getByText('Browser Fixture Community')).toBeVisible()
   await page.reload()
