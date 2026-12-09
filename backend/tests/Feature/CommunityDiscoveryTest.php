@@ -52,7 +52,7 @@ class CommunityDiscoveryTest extends TestCase
     public function test_search_filters_details_visibility_and_saved_isolation(): void
     {
         [$church, $users] = $this->workspace(); [$other, $otherUsers] = $this->workspace();
-        $one = $this->listing(); $two = $this->listing(['name' => 'Fixture Beta', 'category_id' => 2, 'country' => 'Ghana', 'location' => 'Accra', 'language' => 'French', 'platform' => 'Other', 'verification_status' => 'verified']);
+        $one = $this->listing(); $two = $this->listing(['name' => 'Fixture Beta', 'description' => 'Fixture fellowship', 'category_id' => 2, 'country' => 'Ghana', 'location' => 'Accra', 'language' => 'French', 'platform' => 'Other', 'verification_status' => 'verified']);
         $hidden = $this->listing(['name' => 'Fixture Suspended', 'listing_status' => 'suspended']);
         $base = '/api/churches/'.$church->id; $token = $this->token($users['member']);
         $this->withToken($token)->getJson($base.'/communities')->assertOk()->assertJsonPath('total', 2);
@@ -66,9 +66,9 @@ class CommunityDiscoveryTest extends TestCase
         $otherToken = $this->token($otherUsers['admin']);
         $this->withToken($otherToken)->getJson('/api/churches/'.$other->id.'/communities/'.$one)->assertJsonPath('is_saved', 0);
         $this->withToken($otherToken)->deleteJson('/api/churches/'.$other->id.'/saved-communities/'.$one)->assertNoContent();
-        $this->withToken($token)->getJson($base.'/communities?saved=1')->assertJsonPath('total', 1);
+        app('auth')->forgetGuards(); $this->withToken($token)->getJson($base.'/communities?saved=1')->assertJsonPath('total', 1);
         $this->withToken($otherToken)->putJson($base.'/saved-communities/'.$two)->assertNotFound();
-        $this->withToken($token)->putJson($base.'/saved-communities/'.$hidden)->assertNotFound();
+        app('auth')->forgetGuards(); $this->withToken($token)->putJson($base.'/saved-communities/'.$hidden)->assertNotFound();
         DB::table('communities')->where('id', $one)->update(['listing_status' => 'suspended']);
         $this->withToken($token)->getJson($base.'/communities?saved=1')->assertJsonPath('total', 0);
         $this->assertDatabaseHas('church_saved_communities', ['church_id' => $church->id, 'community_id' => $one]);
