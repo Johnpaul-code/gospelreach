@@ -67,7 +67,7 @@ class CommunityDiscoveryTest extends TestCase
         $this->withToken($otherToken)->getJson('/api/churches/'.$other->id.'/communities/'.$one)->assertJsonPath('is_saved', 0);
         $this->withToken($otherToken)->deleteJson('/api/churches/'.$other->id.'/saved-communities/'.$one)->assertNoContent();
         app('auth')->forgetGuards(); $this->withToken($token)->getJson($base.'/communities?saved=1')->assertJsonPath('total', 1);
-        $this->withToken($otherToken)->putJson($base.'/saved-communities/'.$two)->assertNotFound();
+        app('auth')->forgetGuards(); $this->withToken($otherToken)->putJson($base.'/saved-communities/'.$two)->assertNotFound();
         app('auth')->forgetGuards(); $this->withToken($token)->putJson($base.'/saved-communities/'.$hidden)->assertNotFound();
         DB::table('communities')->where('id', $one)->update(['listing_status' => 'suspended']);
         $this->withToken($token)->getJson($base.'/communities?saved=1')->assertJsonPath('total', 0);
@@ -89,6 +89,11 @@ class CommunityDiscoveryTest extends TestCase
         $this->assertDatabaseCount('communities', 0);
     }
 
+    public function test_operator_commands_fail_closed_without_a_provisioned_allowlist(): void
+    {
+        $this->artisan('community:review', ['action' => 'pending'])->assertExitCode(1);
+    }
+
     public function test_operator_approval_verification_and_rejection_are_separate_and_attributed(): void
     {
         [$church, $users] = $this->workspace(); $token = $this->token($users['owner']);
@@ -102,6 +107,9 @@ class CommunityDiscoveryTest extends TestCase
         $this->artisan('community:review', ['action' => 'approve', 'id' => $id])->expectsQuestion('Review rationale (no sensitive information)', 'Again')->assertExitCode(1);
         $this->artisan('community:review', ['action' => 'verify', 'id' => $submission->published_community_id])->expectsQuestion('Review rationale (no sensitive information)', 'Identity reviewed')->expectsQuestion('Evidence reference (no sensitive information)', 'Public source reference')->assertExitCode(0);
         $this->assertDatabaseHas('community_review_events', ['action' => 'verify', 'operator_identity' => '123:operator-test', 'evidence_reference' => 'Public source reference', 'reviewed_on' => now()->toDateString()]);
+        $this->artisan('community:review', ['action' => 'suspend', 'id' => $submission->published_community_id])->expectsQuestion('Review rationale (no sensitive information)', 'Temporarily unavailable')->assertExitCode(0);
+        $this->assertDatabaseHas('communities', ['id' => $submission->published_community_id, 'listing_status' => 'suspended', 'verification_status' => 'verified']);
+        $this->artisan('community:review', ['action' => 'restore', 'id' => $submission->published_community_id])->expectsQuestion('Review rationale (no sensitive information)', 'Available again')->assertExitCode(0);
         $second = $this->withToken($token)->postJson($url, $this->payload())->assertCreated()->json('id');
         $this->artisan('community:review', ['action' => 'reject', 'id' => $second])->expectsQuestion('Review rationale (no sensitive information)', 'Insufficient public information')->assertExitCode(0);
         $this->assertDatabaseHas('community_submissions', ['id' => $second, 'status' => 'rejected', 'published_community_id' => null]);
