@@ -34,7 +34,13 @@ class CampaignController extends Controller
     public function index(Request $request, string $church)
     {
         $workspace = $this->workspace($request, $church);
-        return Campaign::where('church_id', $workspace->id)->with(['creator:id,name', 'content:id,church_id,title,caption,category_id,status', 'content.category:id,name'])->orderByDesc('id')->paginate(10);
+        $filter = $request->validate(['editable' => 'nullable|in:1']);
+        $query = Campaign::where('church_id', $workspace->id);
+        if (($filter['editable'] ?? null) === '1') {
+            $query->where('status', 'draft');
+            if ($workspace->pivot->role === 'member') $query->where('created_by', $request->user()->id);
+        }
+        return $query->with(['creator:id,name', 'content:id,church_id,title,caption,category_id,status', 'content.category:id,name'])->orderByDesc('id')->paginate(10);
     }
     public function show(Request $request, string $church, string $campaign)
     {
@@ -68,6 +74,9 @@ class CampaignController extends Controller
             if ((int) $item->version !== (int) $data['version']) abort(409, 'This campaign has changed. Reload before editing.');
             $content = ContentPost::where('church_id', $workspace->id)->where('status', 'draft')->whereKey($data['content_post_id'])->lockForUpdate()->first();
             if (! $content) throw ValidationException::withMessages(['content_post_id' => 'Choose an available draft from this church.']);
+            if ((int) $item->content_post_id !== (int) $content->id) {
+                DB::table('campaign_communities')->where('campaign_id', $item->id)->where('caption_mode', 'manual')->update(['caption_needs_review' => true, 'updated_at' => now()]);
+            }
             $item->name = $data['name']; $item->description = $data['description'] ?? null; $item->content_post_id = $content->id;
             $item->version++; $item->save();
             return $item;

@@ -16,7 +16,7 @@ function CommunityCard({ entry, onSave, busy }) {
     <p className="mt-4 whitespace-pre-wrap break-words text-sm text-slate-600">{entry.description || 'Description not provided.'}</p>
     <p className="mt-3 whitespace-pre-wrap break-words text-sm text-slate-600">Sharing requirements: {entry.sharing_requirements || 'Not provided.'}</p>
     {safeURL(entry.public_url) && <a className="mt-3 inline-block break-all text-sm text-indigo-700 underline" href={safeURL(entry.public_url)} target="_blank" rel="noopener noreferrer">Open public community link</a>}
-    <div className="mt-4 flex flex-wrap gap-3"><Link className={secondary} to={`/dashboard/communities/${entry.id}`}>View community</Link><button type="button" className={secondary} disabled={busy} onClick={() => onSave(entry)}>{Number(entry.is_saved) ? 'Remove saved' : 'Save'}</button></div>
+    <div className="mt-4 flex flex-wrap gap-3"><Link className={secondary} to={`/dashboard/communities/${entry.id}`}>View community</Link><Link className={secondary} to={`/dashboard/campaigns/add-community/${entry.id}`}>Add to Campaign</Link><button type="button" className={secondary} disabled={busy} onClick={() => onSave(entry)}>{Number(entry.is_saved) ? 'Remove saved' : 'Save'}</button></div>
   </article>
 }
 
