@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\AccountController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\ChurchController;
 use App\Http\Controllers\Api\ContentController;
+use App\Http\Controllers\Api\CommunityController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('throttle:10,1')->group(function () {
@@ -20,6 +21,12 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/email/verification-notification', [AccountController::class, 'resend'])->middleware('throttle:6,1');
     Route::patch('/profile', [AccountController::class, 'update'])->middleware('throttle:10,1');
     Route::middleware('verified')->group(function () {
+        Route::get('/churches/{church}/community-categories', [CommunityController::class, 'categories']);
+        Route::get('/churches/{church}/communities', [CommunityController::class, 'index']);
+        Route::get('/churches/{church}/communities/{community}', [CommunityController::class, 'show']);
+        Route::put('/churches/{church}/saved-communities/{community}', [CommunityController::class, 'save']);
+        Route::delete('/churches/{church}/saved-communities/{community}', [CommunityController::class, 'unsave']);
+        Route::post('/churches/{church}/community-submissions', [CommunityController::class, 'submit'])->middleware('throttle:10,1');
         Route::get('/churches/{church}/content-categories', [ContentController::class, 'categories']);
         Route::get('/churches/{church}/content', [ContentController::class, 'index']);
         Route::post('/churches/{church}/content', [ContentController::class, 'save']);

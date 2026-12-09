@@ -116,6 +116,7 @@ jobs:
           set -euo pipefail
           npm ci --prefix ../frontend
           php artisan migrate:fresh --force
+          php tests/community-browser-fixture.php
           MAIL_MAILER=smtp MAIL_HOST=127.0.0.1 MAIL_PORT=1025 MAIL_SCHEME=smtp QUEUE_CONNECTION=database php artisan queue:work --sleep=1 --tries=3 --timeout=30 > "$RUNNER_TEMP/queue.log" 2>&1 &
           queue_pid=$!
           MAIL_MAILER=smtp MAIL_HOST=127.0.0.1 MAIL_PORT=1025 MAIL_SCHEME=smtp QUEUE_CONNECTION=database php -d upload_max_filesize=110M -d post_max_size=110M -S 127.0.0.1:8000 -t public public/index.php > "$RUNNER_TEMP/api.log" 2>&1 &
