@@ -87,6 +87,21 @@ jobs:
             echo "::error title=Laravel tests failed::$output"
           fi
           exit "$status"
+      - name: Verify host-controlled community operator authorization
+        shell: bash
+        run: |
+          set -euo pipefail
+          php artisan migrate:fresh --force
+          sudo mkdir -p /etc/gospelreach
+          sudo chmod 755 /etc/gospelreach
+          trap 'sudo rm -f /etc/gospelreach/community-operators.json' EXIT
+          printf '{"%s":"%s"}\n' "$(id -u)" "$(id -un)" | sudo tee /etc/gospelreach/community-operators.json >/dev/null
+          sudo chmod 644 /etc/gospelreach/community-operators.json
+          php artisan community:review pending
+          printf '{}\n' | sudo tee /etc/gospelreach/community-operators.json >/dev/null
+          if php artisan community:review pending; then echo 'Unauthorized operator was accepted'; exit 1; fi
+          sudo chmod 666 /etc/gospelreach/community-operators.json
+          if php artisan community:review pending; then echo 'Insecure allowlist was accepted'; exit 1; fi
       - name: Run independent-process MySQL content concurrency tests
         shell: bash
         run: |
