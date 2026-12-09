@@ -65,13 +65,13 @@ class CampaignDestinationController extends Controller
         $this->workspace($request, $church);
         $data = $this->fields($request, ['version' => 'required|integer|min:1', 'caption_mode' => ['required', Rule::in(['inherited', 'manual'])], 'caption' => 'nullable|string|max:5000']);
         if ($data['caption_mode'] === 'inherited' && array_key_exists('caption', $data) && $data['caption'] !== null) throw ValidationException::withMessages(['caption' => 'Inherited captions cannot contain manual text.']);
-        if ($data['caption_mode'] === 'manual' && ! array_key_exists('caption', $data)) throw ValidationException::withMessages(['caption' => 'Provide the manual caption, even if empty.']);
+        if ($data['caption_mode'] === 'manual' && (! isset($data['caption']) || preg_match('~(*UCP)\S~u', $data['caption']) !== 1)) throw ValidationException::withMessages(['caption' => 'Enter a manual caption with text, or use the source caption.']);
         return DB::transaction(function () use ($request, $church, $campaign, $destination, $data) {
             $workspace = $this->workspace($request, $church); $item = $this->campaign($workspace, $campaign, true);
             $this->editable($request, $workspace, $item); $this->version($item, (int) $data['version']);
             $row = DB::table('campaign_communities')->where('campaign_id', $item->id)->where('id', $destination)->lockForUpdate()->first();
             abort_unless($row, 404);
-            DB::table('campaign_communities')->where('id', $row->id)->update(['caption_mode' => $data['caption_mode'], 'caption' => $data['caption_mode'] === 'manual' ? ($data['caption'] ?? '') : null, 'caption_needs_review' => false, 'updated_at' => now()]);
+            DB::table('campaign_communities')->where('id', $row->id)->update(['caption_mode' => $data['caption_mode'], 'caption' => $data['caption_mode'] === 'manual' ? $data['caption'] : null, 'caption_needs_review' => false, 'updated_at' => now()]);
             $item->version++; $item->save();
             return response()->json(['campaign_version' => $item->version]);
         }, 3);

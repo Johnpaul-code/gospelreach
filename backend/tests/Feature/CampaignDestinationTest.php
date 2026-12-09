@@ -91,10 +91,15 @@ class CampaignDestinationTest extends TestCase
         $this->withToken($token)->postJson($url, ['community_id' => $two, 'version' => 7])->assertUnprocessable();
         DB::table('communities')->where('id', $two)->update(['listing_status' => 'available']);
         $again = $this->withToken($token)->postJson($url, ['community_id' => $two, 'version' => 7])->assertCreated()->json('id');
-        $this->withToken($token)->patchJson($url.'/'.$again, ['version' => 8, 'caption_mode' => 'manual', 'caption' => ''])->assertOk();
-        $this->withToken($token)->getJson($url)->assertJsonPath('destinations.1.caption_mode', 'manual')->assertJsonPath('destinations.1.caption', '');
+        foreach (['', "  \t  ", "\u{00A0}\u{2003}"] as $empty) {
+            $this->withToken($token)->patchJson($url.'/'.$again, ['version' => 8, 'caption_mode' => 'manual', 'caption' => $empty])->assertUnprocessable()->assertJsonValidationErrors('caption');
+        }
+        $this->withToken($token)->patchJson($url.'/'.$again, ['version' => 8, 'caption_mode' => 'manual'])->assertUnprocessable()->assertJsonValidationErrors('caption');
+        $this->withToken($token)->getJson($url)->assertJsonPath('campaign_version', 8)->assertJsonPath('destinations.1.caption_mode', 'inherited')->assertJsonPath('destinations.1.caption', null);
+        $this->withToken($token)->patchJson($url.'/'.$again, ['version' => 8, 'caption_mode' => 'manual', 'caption' => str_repeat('x', 5000)])->assertOk();
+        $this->withToken($token)->getJson($url)->assertJsonPath('destinations.1.caption_mode', 'manual')->assertJsonPath('destinations.1.caption', str_repeat('x', 5000));
         $this->withToken($token)->patchJson($url.'/'.$again, ['version' => 9, 'caption_mode' => 'inherited'])->assertOk();
-        $this->withToken($token)->getJson($url)->assertJsonPath('destinations.1.caption', null);
+        $this->withToken($token)->getJson($url)->assertJsonPath('destinations.1.caption_mode', 'inherited')->assertJsonPath('destinations.1.caption', null);
         $this->assertDatabaseHas('campaign_communities', ['id' => $inherited, 'caption_mode' => 'inherited']);
     }
     public function test_referenced_communities_cannot_be_hard_deleted(): void
