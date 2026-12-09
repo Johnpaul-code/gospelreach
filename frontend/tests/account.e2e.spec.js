@@ -65,6 +65,75 @@ async function verifyContentNavigation(page, mobile) {
   expect(successfulReads.length, 'successful content list reads').toBeGreaterThanOrEqual(3)
 }
 
+async function verifyCampaignDraft(page, mobile, contentTitle, testInfo) {
+  const returnUrl = page.url()
+  let failList = true
+  const campaignRoute = /\/api\/churches\/\d+\/campaigns(?:\?.*)?$/
+  const listInterceptor = async route => {
+    if (failList && route.request().method() === 'GET') {
+      await new Promise(resolve => setTimeout(resolve, 300))
+      await route.fulfill({ status: 503, contentType: 'application/json', body: '{}' })
+    } else await route.continue()
+  }
+  await page.route(campaignRoute, listInterceptor)
+  if (mobile) await page.getByRole('button', { name: 'Open navigation' }).click()
+  await page.getByRole('navigation', { name: 'Workspace navigation' }).getByRole('link', { name: 'Campaigns', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Campaigns' })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: 'Loading campaigns' })).toBeVisible()
+  await expect(page.getByRole('alert')).toContainText('temporarily unavailable')
+  failList = false
+  await page.getByRole('button', { name: 'Retry loading' }).click()
+  await expect(page.getByText('No campaign drafts yet.', { exact: false })).toBeVisible()
+  await page.unroute(campaignRoute, listInterceptor)
+
+  let failContent = true
+  const contentRoute = /\/api\/churches\/\d+\/content\?status=draft/
+  const contentInterceptor = async route => {
+    if (failContent) await route.fulfill({ status: 503, contentType: 'application/json', body: '{}' })
+    else await route.continue()
+  }
+  await page.route(contentRoute, contentInterceptor)
+  await page.getByRole('link', { name: 'Create campaign' }).click()
+  await expect(page.getByRole('alert')).toContainText('Could not load content')
+  await expect(page.getByText('Loading content…')).toHaveCount(0)
+  await page.getByLabel('Campaign name').fill(mobile ? 'Mobile campaign fixture' : 'Desktop campaign fixture')
+  await page.getByLabel('Description').fill('A planning draft')
+  failContent = false
+  await page.getByRole('button', { name: 'Retry content' }).click()
+  await expect(page.getByLabel('Description')).toHaveValue('A planning draft')
+  await page.getByRole('radio', { name: new RegExp(contentTitle) }).check()
+  await page.unroute(contentRoute, contentInterceptor)
+  await page.screenshot({ path: testInfo.outputPath(`stage6-campaign-form-${mobile ? 'mobile' : 'desktop'}.png`), fullPage: true })
+
+  const rejectSave = async route => route.fulfill({ status: 422, contentType: 'application/json', body: JSON.stringify({ errors: { name: ['Example validation error.'] } }) })
+  await page.route(campaignRoute, rejectSave)
+  await page.getByRole('button', { name: 'Save draft' }).click()
+  await expect(page.getByRole('alert')).toContainText('Example validation error.')
+  await expect(page.getByLabel('Description')).toHaveValue('A planning draft')
+  await expect(page.getByRole('button', { name: 'Retry loading' })).toHaveCount(0)
+  await page.unroute(campaignRoute, rejectSave)
+  await page.getByRole('button', { name: 'Save draft' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Campaign draft created.' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: mobile ? 'Mobile campaign fixture' : 'Desktop campaign fixture' })).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('A planning draft')).toBeVisible()
+  await page.screenshot({ path: testInfo.outputPath(`stage6-campaign-detail-${mobile ? 'mobile' : 'desktop'}.png`), fullPage: true })
+  await page.getByRole('link', { name: 'Edit draft' }).click()
+  await page.getByLabel('Description').fill('Updated planning draft')
+  const detailRoute = /\/api\/churches\/\d+\/campaigns\/\d+$/
+  const conflict = async route => route.fulfill({ status: 409, contentType: 'application/json', body: '{}' })
+  await page.route(detailRoute, conflict)
+  await page.getByRole('button', { name: 'Save draft' }).click()
+  await expect(page.getByRole('alert')).toContainText('unsaved changes will be lost')
+  await expect(page.getByLabel('Description')).toHaveValue('Updated planning draft')
+  await page.unroute(detailRoute, conflict)
+  await page.getByRole('button', { name: 'Save draft' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Campaign draft saved.' })).toBeVisible()
+  await expect(page.getByText('Updated planning draft')).toBeVisible()
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await page.goto(returnUrl)
+}
+
 async function verifyCommunityNavigation(page, mobile) {
   let failCategories = true
   let categoryRequests = 0
@@ -216,6 +285,7 @@ test('register, verify, update profile, log out, recover, reset and log in', asy
   await expect(page.getByAltText('Post attachment')).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('stage4-content-desktop.png'), fullPage: true })
   const postId = page.url().split('/').pop()
+  await verifyCampaignDraft(page, false, 'Browser content', testInfo)
   await page.getByRole('link', { name: 'Edit', exact: true }).click()
   await expect(page.getByLabel('Title', { exact: true })).toHaveValue('Browser content')
   const concurrent = await request.post(`${contentUrl}/${postId}`, { headers: authHeaders, data: { title: 'Browser content', caption: 'Another editor saved', category_id: 1, tags: ['faith', 'hope'], version: 1 } })
@@ -357,6 +427,7 @@ test('mobile registration persists selected country and sends verification email
   await expect(page).toHaveURL(/\/dashboard\/content\/\d+$/)
   await expect(page.getByRole('heading', { name: 'Mobile content' })).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('stage4-content-mobile.png'), fullPage: true })
+  await verifyCampaignDraft(page, true, 'Mobile content', testInfo)
   page.once('dialog', dialog => dialog.accept())
   await page.getByRole('button', { name: 'Delete' }).click()
   await page.getByRole('button', { name: 'Trash', exact: true }).click()
