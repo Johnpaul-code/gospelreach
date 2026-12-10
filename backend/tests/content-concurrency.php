@@ -229,6 +229,26 @@ try {
     $workers = [spawn($spec), spawn($spec)]; waitForLocks(2, $workers); DB::commit();
     check(results($workers) === [200, 409], 'Concurrent campaign edits must reject the stale version.');
     check((int) $campaign->fresh()->version === 2 && $campaign->fresh()->name === 'Changed campaign', 'Campaign race produced an invalid result.');
+    $community = DB::table('communities')->insertGetId(['category_id' => 1, 'name' => 'Destination race', 'platform' => 'Web', 'public_url' => 'https://example.test/dest', 'listing_status' => 'available', 'verification_status' => 'unverified', 'created_at' => now(), 'updated_at' => now()]);
+    $base = '/api/churches/'.$church->id.'/campaigns/'.$campaign->id;
+    $add = ['kind' => 'destination', 'method' => 'POST', 'url' => $base.'/destinations', 'token' => $token, 'data' => ['community_id' => $community, 'version' => 2]];
+    DB::beginTransaction(); \App\Models\Campaign::whereKey($campaign->id)->lockForUpdate()->firstOrFail();
+    $workers = [spawn($add), spawn($add)]; waitForLocks(2, $workers); DB::commit();
+    check(results($workers) === [201, 409], 'Concurrent destination additions must serialize.');
+    check(DB::table('campaign_communities')->where('campaign_id', $campaign->id)->where('community_id', $community)->count() === 1, 'Concurrent additions created duplicate destinations.');
+    $destinationId = DB::table('campaign_communities')->where('campaign_id', $campaign->id)->where('community_id', $community)->value('id');
+    $captionEdit = ['kind' => 'caption', 'method' => 'PATCH', 'url' => $base.'/destinations/'.$destinationId, 'token' => $token, 'data' => ['caption_mode' => 'manual', 'caption' => 'Manual race text', 'version' => 3]];
+    $campaignEdit = ['kind' => 'campaign', 'method' => 'PUT', 'url' => $base, 'token' => $token, 'data' => ['name' => 'Concurrent update', 'content_post_id' => $post->id, 'version' => 3]];
+    DB::beginTransaction(); \App\Models\Campaign::whereKey($campaign->id)->lockForUpdate()->firstOrFail();
+    $workers = [spawn($captionEdit), spawn($campaignEdit)]; waitForLocks(2, $workers); DB::commit();
+    check(results($workers) === [200, 409], 'Concurrent campaign and destination edits must reject stale version.');
+    $newCommunity = DB::table('communities')->insertGetId(['category_id' => 1, 'name' => 'Suspension race', 'platform' => 'Web', 'public_url' => 'https://example.test/suspend', 'listing_status' => 'available', 'verification_status' => 'unverified', 'created_at' => now(), 'updated_at' => now()]);
+    $add['data'] = ['community_id' => $newCommunity, 'version' => 4];
+    DB::beginTransaction(); DB::table('communities')->where('id', $newCommunity)->lockForUpdate()->first();
+    $worker = spawn($add); waitForLocks(1, [$worker]);
+    DB::table('communities')->where('id', $newCommunity)->update(['listing_status' => 'suspended']); DB::commit();
+    check(results([$worker]) === [422], 'Add must observe a concurrently committed suspension.');
+    check(! DB::table('campaign_communities')->where('campaign_id', $campaign->id)->where('community_id', $newCommunity)->exists(), 'Suspended community was added.');
     echo "MySQL concurrency scenarios passed: edit/Trash, attachment removal/Trash, simultaneous image/video additions, replacements, expired restore/cleanup.\n";
 } finally {
     if (DB::transactionLevel()) DB::rollBack();

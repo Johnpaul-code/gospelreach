@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\AccountController;
 use App\Http\Controllers\Api\CampaignController;
+use App\Http\Controllers\Api\CampaignDestinationController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\ChurchController;
 use App\Http\Controllers\Api\ContentController;
@@ -26,6 +27,10 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/churches/{church}/campaigns', [CampaignController::class, 'store']);
         Route::get('/churches/{church}/campaigns/{campaign}', [CampaignController::class, 'show']);
         Route::put('/churches/{church}/campaigns/{campaign}', [CampaignController::class, 'update']);
+        Route::get('/churches/{church}/campaigns/{campaign}/destinations', [CampaignDestinationController::class, 'index']);
+        Route::post('/churches/{church}/campaigns/{campaign}/destinations', [CampaignDestinationController::class, 'store']);
+        Route::patch('/churches/{church}/campaigns/{campaign}/destinations/{destination}', [CampaignDestinationController::class, 'update']);
+        Route::delete('/churches/{church}/campaigns/{campaign}/destinations/{destination}', [CampaignDestinationController::class, 'destroy']);
         Route::get('/churches/{church}/community-categories', [CommunityController::class, 'categories']);
         Route::get('/churches/{church}/communities', [CommunityController::class, 'index']);
         Route::get('/churches/{church}/communities/{community}', [CommunityController::class, 'show']);
